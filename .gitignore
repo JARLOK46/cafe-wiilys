@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.vercel/
+.env*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+*.log
+*.pem
+*.key
+*.jpg
+*.mov
+*.mp4
+*.jpeg
+*.tsbuildinfo
+next-env.d.ts

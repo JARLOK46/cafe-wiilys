@@ -1,0 +1,8 @@
+node_modules/
+.next/
+.vercel/
+.env*
+*.mp4
+*.jpeg
+*.tsbuildinfo
+next-env.d.ts

@@ -1,0 +1,520 @@
+[
+  {
+    "id": "cafe-caliente-cafe-tradicional",
+    "category": "Café caliente",
+    "name": "Café tradicional",
+    "price": 4000,
+    "description": ""
+  },
+  {
+    "id": "cafe-caliente-cafe-montanero",
+    "category": "Café caliente",
+    "name": "Café montañero",
+    "price": 4500,
+    "description": ""
+  },
+  {
+    "id": "cafe-caliente-cafe-americano-doble",
+    "category": "Café caliente",
+    "name": "Café americano doble",
+    "price": 6000,
+    "description": ""
+  },
+  {
+    "id": "cafe-caliente-cafe-chaqueta",
+    "category": "Café caliente",
+    "name": "Café chaqueta",
+    "price": 8000,
+    "description": "Canela, panela y estrella de anís"
+  },
+  {
+    "id": "cafe-caliente-carajillo",
+    "category": "Café caliente",
+    "name": "Carajillo",
+    "price": 10500,
+    "description": "Brandy o aguardiente"
+  },
+  {
+    "id": "cafe-caliente-expresso",
+    "category": "Café caliente",
+    "name": "Expresso",
+    "price": 4000,
+    "description": ""
+  },
+  {
+    "id": "cafe-caliente-macchiato",
+    "category": "Café caliente",
+    "name": "Macchiato",
+    "price": 4500,
+    "description": ""
+  },
+  {
+    "id": "cafe-caliente-cortado",
+    "category": "Café caliente",
+    "name": "Cortado",
+    "price": 7000,
+    "description": "Café con leche condensada"
+  },
+  {
+    "id": "cafe-caliente-cafe-nevado",
+    "category": "Café caliente",
+    "name": "Café nevado",
+    "price": 9000,
+    "description": "Expresso con chantilly"
+  },
+  {
+    "id": "cafe-caliente-cafe-bombon",
+    "category": "Café caliente",
+    "name": "Café bombón",
+    "price": 9500,
+    "description": "Expresso, chantilly y leche condensada"
+  },
+  {
+    "id": "cafe-caliente-cafe-irlandes",
+    "category": "Café caliente",
+    "name": "Café irlandés",
+    "price": 12000,
+    "description": "Expresso, whiskey, chantilly"
+  },
+  {
+    "id": "cafe-caliente-cafe-con-leche",
+    "category": "Café caliente",
+    "name": "Café con leche",
+    "price": 5000,
+    "description": ""
+  },
+  {
+    "id": "cafe-caliente-cappuccino-tradicional",
+    "category": "Café caliente",
+    "name": "Cappuccino tradicional",
+    "price": 7000,
+    "description": ""
+  },
+  {
+    "id": "cafe-caliente-cappuccino-elegible",
+    "category": "Café caliente",
+    "name": "Cappuccino (elegible)",
+    "price": 9000,
+    "description": "Vainilla, caramelo, arequipe o chantilly"
+  },
+  {
+    "id": "cafe-caliente-cappuccino-con-licor",
+    "category": "Café caliente",
+    "name": "Cappuccino con licor",
+    "price": 12000,
+    "description": "Crema de whiskey, amaretto o brandy"
+  },
+  {
+    "id": "cafe-caliente-mocaccino-tradicional",
+    "category": "Café caliente",
+    "name": "Mocaccino tradicional",
+    "price": 8000,
+    "description": ""
+  },
+  {
+    "id": "cafe-caliente-mocaccino-elegible",
+    "category": "Café caliente",
+    "name": "Mocaccino (elegible)",
+    "price": 10000,
+    "description": ""
+  },
+  {
+    "id": "cafe-caliente-mocaccino-con-licor",
+    "category": "Café caliente",
+    "name": "Mocaccino con licor",
+    "price": 14000,
+    "description": "Crema de whiskey, amaretto o brandy"
+  },
+  {
+    "id": "aromaticas-aromatica-tradicional",
+    "category": "Aromáticas",
+    "name": "Aromática tradicional",
+    "price": 3500,
+    "description": ""
+  },
+  {
+    "id": "aromaticas-panelita",
+    "category": "Aromáticas",
+    "name": "Panelita",
+    "price": 3500,
+    "description": ""
+  },
+  {
+    "id": "aromaticas-anti-covid",
+    "category": "Aromáticas",
+    "name": "Anti-covid",
+    "price": 4500,
+    "description": "Panelita, limón y jengibre"
+  },
+  {
+    "id": "aromaticas-aromatica-de-frutas",
+    "category": "Aromáticas",
+    "name": "Aromática de frutas",
+    "price": 9000,
+    "description": ""
+  },
+  {
+    "id": "aromaticas-aromatica-de-frutos-deshidratados",
+    "category": "Aromáticas",
+    "name": "Aromática de frutos deshidratados",
+    "price": 9000,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-caspiroleta",
+    "category": "Especiales calientes",
+    "name": "Caspiroleta",
+    "price": 14000,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-chocolate-en-agua",
+    "category": "Especiales calientes",
+    "name": "Chocolate en agua",
+    "price": 4500,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-chocolate-en-leche",
+    "category": "Especiales calientes",
+    "name": "Chocolate en leche",
+    "price": 6000,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-chocolate-con-masmelos",
+    "category": "Especiales calientes",
+    "name": "Chocolate con masmelos",
+    "price": 9000,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-te-chai",
+    "category": "Especiales calientes",
+    "name": "Té chai",
+    "price": 9000,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-teterito",
+    "category": "Especiales calientes",
+    "name": "Teterito",
+    "price": 7000,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-milo",
+    "category": "Especiales calientes",
+    "name": "Milo",
+    "price": 6500,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-canelazo",
+    "category": "Especiales calientes",
+    "name": "Canelazo",
+    "price": 6000,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-canelazo-con-licor",
+    "category": "Especiales calientes",
+    "name": "Canelazo con licor",
+    "price": 10000,
+    "description": "Aguardiente o brandy"
+  },
+  {
+    "id": "especiales-calientes-brandy-con-leche",
+    "category": "Especiales calientes",
+    "name": "Brandy con leche",
+    "price": 9000,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-colada",
+    "category": "Especiales calientes",
+    "name": "Colada",
+    "price": 7000,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-colada-con-tostadas",
+    "category": "Especiales calientes",
+    "name": "Colada con tostadas",
+    "price": 9000,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-colada-de-sabor",
+    "category": "Especiales calientes",
+    "name": "Colada de sabor",
+    "price": 9000,
+    "description": "Café, arequipe, chocolate, vainilla"
+  },
+  {
+    "id": "especiales-calientes-colada-con-queso",
+    "category": "Especiales calientes",
+    "name": "Colada con queso",
+    "price": 14000,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-aguapanela-con-queso",
+    "category": "Especiales calientes",
+    "name": "Aguapanela con queso",
+    "price": 12000,
+    "description": ""
+  },
+  {
+    "id": "especiales-calientes-chocolate-con-queso",
+    "category": "Especiales calientes",
+    "name": "Chocolate con queso",
+    "price": 14000,
+    "description": ""
+  },
+  {
+    "id": "cafe-frio-cafe-frio",
+    "category": "Café frío",
+    "name": "Café frío",
+    "price": 5000,
+    "description": ""
+  },
+  {
+    "id": "cafe-frio-latte-frio",
+    "category": "Café frío",
+    "name": "Latte frío",
+    "price": 7000,
+    "description": ""
+  },
+  {
+    "id": "cafe-frio-punto-de-nieve",
+    "category": "Café frío",
+    "name": "Punto de nieve",
+    "price": 12000,
+    "description": "Café, helado y chantilly"
+  },
+  {
+    "id": "cafe-frio-affogato",
+    "category": "Café frío",
+    "name": "Affogato",
+    "price": 15500,
+    "description": "Café, helado, licor y chantilly"
+  },
+  {
+    "id": "cafe-frio-granizado-de-cafe",
+    "category": "Café frío",
+    "name": "Granizado de café",
+    "price": 13000,
+    "description": ""
+  },
+  {
+    "id": "cafe-frio-granizado-de-cafe-con-chantilly",
+    "category": "Café frío",
+    "name": "Granizado de café con chantilly",
+    "price": 14000,
+    "description": ""
+  },
+  {
+    "id": "cafe-frio-granizado-de-cafe-con-licor",
+    "category": "Café frío",
+    "name": "Granizado de café con licor",
+    "price": 17000,
+    "description": ""
+  },
+  {
+    "id": "especiales-frios-granizado-de-milo-o-chocolate",
+    "category": "Especiales fríos",
+    "name": "Granizado de Milo o chocolate",
+    "price": 14000,
+    "description": ""
+  },
+  {
+    "id": "especiales-frios-granizado-de-milo-o-chocolate-con-chantilly",
+    "category": "Especiales fríos",
+    "name": "Granizado de Milo o chocolate con chantilly",
+    "price": 15000,
+    "description": ""
+  },
+  {
+    "id": "especiales-frios-frappe",
+    "category": "Especiales fríos",
+    "name": "Frappé",
+    "price": 14500,
+    "description": "Guanábana, maracuyá, fresa, mora o mango"
+  },
+  {
+    "id": "especiales-frios-frappe-tres-leches",
+    "category": "Especiales fríos",
+    "name": "Frappé tres leches",
+    "price": 17000,
+    "description": "Leche, leche condensada, leche en polvo"
+  },
+  {
+    "id": "especiales-frios-maltada",
+    "category": "Especiales fríos",
+    "name": "Maltada",
+    "price": 16000,
+    "description": "Chocolate, café, vainilla, Milo o arequipe"
+  },
+  {
+    "id": "especiales-frios-milo-frio",
+    "category": "Especiales fríos",
+    "name": "Milo frío",
+    "price": 11000,
+    "description": ""
+  },
+  {
+    "id": "especiales-frios-jugos-naturales-en-agua",
+    "category": "Especiales fríos",
+    "name": "Jugos naturales en agua",
+    "price": 8500,
+    "description": "Guanábana, maracuyá, fresa, mora o mango"
+  },
+  {
+    "id": "especiales-frios-jugos-naturales-en-leche",
+    "category": "Especiales fríos",
+    "name": "Jugos naturales en leche",
+    "price": 10000,
+    "description": ""
+  },
+  {
+    "id": "especiales-frios-jugos-naturales-tres-leches",
+    "category": "Especiales fríos",
+    "name": "Jugos naturales tres leches",
+    "price": 12000,
+    "description": ""
+  },
+  {
+    "id": "limonadas-limonada-natural",
+    "category": "Limonadas",
+    "name": "Limonada natural",
+    "price": 9000,
+    "description": ""
+  },
+  {
+    "id": "limonadas-limonada-de-coco",
+    "category": "Limonadas",
+    "name": "Limonada de coco",
+    "price": 12500,
+    "description": ""
+  },
+  {
+    "id": "limonadas-limonada-de-mango-biche",
+    "category": "Limonadas",
+    "name": "Limonada de mango biche",
+    "price": 11000,
+    "description": ""
+  },
+  {
+    "id": "limonadas-limonada-cerezada",
+    "category": "Limonadas",
+    "name": "Limonada cerezada",
+    "price": 12000,
+    "description": ""
+  },
+  {
+    "id": "limonadas-limonada-de-hierbabuena",
+    "category": "Limonadas",
+    "name": "Limonada de hierbabuena",
+    "price": 11000,
+    "description": ""
+  },
+  {
+    "id": "helado-copa-de-helado",
+    "category": "Helado",
+    "name": "Copa de helado",
+    "price": 13000,
+    "description": ""
+  },
+  {
+    "id": "helado-copa-de-helado-con-frutas",
+    "category": "Helado",
+    "name": "Copa de helado con frutas",
+    "price": 15000,
+    "description": ""
+  },
+  {
+    "id": "helado-brownie-con-helado",
+    "category": "Helado",
+    "name": "Brownie con helado",
+    "price": 15000,
+    "description": ""
+  },
+  {
+    "id": "helado-vasito-de-helado",
+    "category": "Helado",
+    "name": "Vasito de helado",
+    "price": 5000,
+    "description": ""
+  },
+  {
+    "id": "cervezas-club-colombia-dorada",
+    "category": "Cervezas",
+    "name": "Club Colombia dorada",
+    "price": null,
+    "description": ""
+  },
+  {
+    "id": "cervezas-aguila-light",
+    "category": "Cervezas",
+    "name": "Águila Light",
+    "price": null,
+    "description": ""
+  },
+  {
+    "id": "cervezas-poker",
+    "category": "Cervezas",
+    "name": "Poker",
+    "price": null,
+    "description": ""
+  },
+  {
+    "id": "cervezas-michelado",
+    "category": "Cervezas",
+    "name": "Michelado",
+    "price": 2000,
+    "description": ""
+  },
+  {
+    "id": "gaseosas-tamarindo",
+    "category": "Gaseosas",
+    "name": "Tamarindo",
+    "price": 4500,
+    "description": ""
+  },
+  {
+    "id": "gaseosas-coca-cola",
+    "category": "Gaseosas",
+    "name": "Coca-Cola",
+    "price": 5000,
+    "description": ""
+  },
+  {
+    "id": "gaseosas-bretana",
+    "category": "Gaseosas",
+    "name": "Bretaña",
+    "price": 4500,
+    "description": ""
+  },
+  {
+    "id": "gaseosas-michelado",
+    "category": "Gaseosas",
+    "name": "Michelado",
+    "price": 2000,
+    "description": ""
+  },
+  {
+    "id": "otros-antojos-botella-con-agua",
+    "category": "Otros antojos",
+    "name": "Botella con agua",
+    "price": 4000,
+    "description": ""
+  },
+  {
+    "id": "otros-antojos-torta",
+    "category": "Otros antojos",
+    "name": "Torta",
+    "price": 8500,
+    "description": "Banano, semillas de amapola"
+  }
+]
