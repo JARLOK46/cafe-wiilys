@@ -118,8 +118,8 @@ export default function Products({client,onClose,initialTab="products",onCatalog
           <Leader title="Mayor precio de venta" rows={filtered} value={p=>p.price} empty="Sin precios"/>
           <Leader title="Mayor costo unitario" rows={filtered} value={p=>p.unit_cost} empty="Sin costos"/>
         </div>
-        <div className={s.note}>Unidades de mesas abiertas en el período que siguen activas y de cuentas cerradas en el período (Bogotá).
-          Solo se factura al cerrar. Precios y costos actuales en COP.{missing>0 && " Sin costo registrado: "+missing+"."}</div>
+        <div className={s.note}>Incluye pedidos del local y para llevar: los iniciados en el período que siguen activos y los cobrados en el período (Bogotá).
+          Solo se factura al cobrar. Precios y costos actuales en COP.{missing>0 && " Sin costo registrado: "+missing+"."}</div>
         <div className={s.list}>
           {filtered.map(p=><div className={s.item} key={p.id}>
             <div className={s.name}><button disabled={saving} aria-label={"Editar producto "+p.name} onClick={()=>setEditor(p)}>

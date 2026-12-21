@@ -6,6 +6,7 @@ import Auth, {type Access} from "./Auth";
 import Staff from "./Staff";
 import Products from "./Products";
 import CashRegister from "./CashRegister";
+import Takeaway from "./Takeaway";
 import Alerts from "./Alerts";
 import {Banknote, Landmark, Wallet, CircleX} from "lucide-react";
 import {UserRound, Settings, LogOut, Package, Check, Clock3, Boxes} from "lucide-react";
@@ -45,7 +46,7 @@ export default function Page(){
  return <Auth>{access=><Workspace key={access.profile.id} {...access}/>}</Auth>
 }
 function Workspace({client,profile,logout,endShift}:Access){
- const [staff,setStaff]=useState<"admin"|"profile"|"products"|"inventory"|"cash"|null>(null);
+ const [staff,setStaff]=useState<"admin"|"profile"|"products"|"inventory"|"cash"|"takeaway"|"takeaway-cash"|null>(null);
  const [menu,setMenu]=useState<Product[]>([]);
  const [catalogState,setCatalogState]=useState<"loading"|"ready"|"failed">("loading");
  const request=useRef<AbortController|null>(null);
@@ -67,6 +68,12 @@ function Workspace({client,profile,logout,endShift}:Access){
   }).catch(()=>{if(!controller.signal.aborted)setCatalogState("failed")});
  },[]);
  useEffect(()=>()=>request.current?.abort(),[]);
+ function openTakeaway(){
+  open(null);
+  setCatalogState("loading");
+  refreshCatalog();
+  setStaff("takeaway");
+ }
  const {book,visits,ready,online,heatError,load,commit,pay,cancel}=useOrders(client,refreshCatalog);
  const [cancelVersion,setCancelVersion]=useState<number|null>(null);
  const [reason,setReason]=useState("");
@@ -286,6 +293,7 @@ function Workspace({client,profile,logout,endShift}:Access){
   <div className="row"><h2>Willy’s</h2><button aria-label="Cerrar menú" onClick={()=>open(null)}><X/></button></div>
   <nav>
    <button aria-pressed={!metric} onClick={()=>{setMetric(null);open(null)}}><Grid2X2/>Mesas</button>
+   <button onClick={openTakeaway}><ShoppingBag/>Para llevar</button>
    <button aria-pressed={!!metric} onClick={()=>{setMetric("visits");open(null)}}><ChartNoAxesColumn/>Mapa de calor</button>
    <button onClick={()=>{open(null);setStaff("cash")}}><Wallet/>Caja</button>
    <button onClick={()=>{open(null);setStaff("profile")}}><UserRound/>Mi perfil</button>
@@ -412,7 +420,12 @@ function Workspace({client,profile,logout,endShift}:Access){
   </footer>
   </>}
  </aside>
- {staff==="cash"&&<CashRegister client={client} admin={profile.role==="admin"} onChange={cash.refresh} onClose={()=>setStaff(null)}/>}
+ {(staff==="takeaway"||staff==="takeaway-cash")&&<div hidden={staff==="takeaway-cash"} inert={staff==="takeaway-cash"}>
+  <Takeaway client={client} admin={profile.role==="admin"} menu={menu} catalogState={catalogState} refreshCatalog={refreshCatalog}
+   cashVisible={staff==="takeaway-cash"} onClose={()=>setStaff(null)} onCash={()=>setStaff("takeaway-cash")}/>
+ </div>}
+ {(staff==="cash"||staff==="takeaway-cash")&&<CashRegister client={client} admin={profile.role==="admin"} onChange={cash.refresh}
+  onClose={staff==="takeaway-cash"?openTakeaway:()=>setStaff(null)}/>}
  {(staff==="products"||staff==="inventory")&&profile.role==="admin"&&<Products client={client} initialTab={staff} onCatalogChange={refreshCatalog} onClose={()=>setStaff(null)}/>}
  {(staff==="profile"||staff==="admin")&&<Staff client={client} profile={profile} admin={staff==="admin"&&profile.role==="admin"} onClose={()=>setStaff(null)} onShiftEnded={()=>{setStaff(null);endShift()}}/>}
  </>;
