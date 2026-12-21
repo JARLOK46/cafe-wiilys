@@ -6,12 +6,12 @@ const positions = [
   [126, 363], [101, 227], [223, 226],
   [279, 352], [352, 223], [313, 103],
   [493, 103], [642, 103], [787, 103],
-  [803, 356], [555, 488]
+  [803, 356], [555, 488], [686,226], [686,344], [686,462]
 ];
-const locationHint = ["junto al borde del árbol","junto al mural","junto a las jardineras","centro","cerca del acceso","izquierda del acceso","derecha del acceso","frente al quiosco","extremo derecho","junto a los taburetes","detrás del Willys"];
+const locationHint = ["junto al borde del árbol","junto al mural","junto a las jardineras","centro","cerca del acceso","izquierda del acceso","derecha del acceso","frente al quiosco","extremo derecho","junto a los taburetes","detrás del Willys","hacia la calle","central","hacia el parque"];
 export const tables: {id:number;zone:string;seats:number}[] = positions.map((_,i)=>({
-  id:i+1, zone:i<5?"Patio":i<9?"Calle":i===9?"Barra":"Parque",
-  seats:i===0||i===2?3:4,
+  id:i+1, zone:i<5?"Patio":i<9?"Calle":i===10?"Parque":"Barra",
+  seats:i>=11?1:i===0||i===2?3:4,
 }));
 type Service = {openedAt:number; deliveredAt:number|null; name:string; waitingSince:number|null; delivered:boolean};
 type Props = {
@@ -20,6 +20,8 @@ type Props = {
   focus?:boolean; drawerWidth?:number;
   service?:Record<number,Service>;
   heatLabels?: Record<number,string>;
+  barSelection?:number[];
+  barGroups?:number[][];
 };
 function serviceTime(info:Service, now:number) {
   const waiting = !info.delivered && info.waitingSince!=null;
@@ -35,7 +37,8 @@ function serviceTime(info:Service, now:number) {
 // que las dos líneas de servicio pertenezcan visualmente a una sola mesa.
 const portraitPositions = [
   [204,116], [348,83], [348,241], [204,308], [348,400],
-  [487,277], [487,467], [487,637], [487,807], [228,807], [77,557]
+  [487,277], [487,467], [487,637], [487,807], [228,807], [77,506],
+  [359,657], [228,657], [97,657]
 ];
 
 function SymbolMark({kind,size}:{kind:"clock"|"check"|"seat";size:number}){
@@ -83,13 +86,12 @@ function Landmarks({portrait}: {portrait:boolean}) {
     <rect x="425" y="5" width="18" height="181" rx="6" fill="#e1e1e1"/>
     <text x="497" y="100" fontSize="15">JARDINERAS</text>
     <text x="497" y="180">CALLE</text>
-    <text x="73" y="437">PARQUE</text>
+    <text x="73" y="413">PARQUE</text>
     <text x="477" y="377">ACCESO</text>
-    <rect x="153" y="490" width="203" height="200" rx="12" fill="#eee" stroke="#d5d5d5" strokeWidth="2"/>
-    <path d="M285 492H164Q155 492 155 500V679Q155 688 164 688H337" fill="none" stroke="#bbb" strokeWidth="7" strokeLinecap="round"/>
-    <text x="255" y="576" fontSize="20">CAFÉ WILLYS</text>
-    <text x="228" y="670">BARRA</text>
-    {[188,228,268].map(x=><circle key={x} cx={x} cy="709" r="10" fill="#d2d2d2"/>)}
+    <rect x="153" y="490" width="254" height="87" rx="12" fill="#eee" stroke="#d5d5d5" strokeWidth="2"/>
+    <path d="M285 492H164Q155 492 155 500V564Q155 575 164 575H398" fill="none" stroke="#bbb" strokeWidth="7" strokeLinecap="round"/>
+    <text x="280" y="526" fontSize="20">CAFÉ WILLYS</text>
+    <text x="280" y="556">BARRA</text>
   </g>;
   return (
     <g aria-hidden="true" fill="#777" fontSize="13" fontWeight="500" letterSpacing="1.5">
@@ -98,21 +100,20 @@ function Landmarks({portrait}: {portrait:boolean}) {
       <rect x="-12" y="165" width="41" height="145" rx="5" fill="#ececec"/>
       <circle cx="83" cy="548" r="112" fill="#efefef" stroke="#d8d8d8" strokeWidth="2"/>
       <path d="M402 83V109M394 101L402 109 410 101" fill="none" stroke="#939393" strokeWidth="2" strokeLinecap="round"/>
-      <rect x="419" y="230" width="272" height="194" rx="10" fill="#efefef" stroke="#dadada" strokeWidth="2"/>
-      <path d="M421 290V414Q421 422 429 422H681Q689 422 689 414V251" fill="none" stroke="#c6c6c6" strokeWidth="7" strokeLinecap="round"/>
-      {[316,356,396].map(y=><circle key={y} cx="715" cy={y} r="11" fill="#dfdfdf" stroke="#bebebe"/>)}
+      <rect x="419" y="230" width="199" height="194" rx="10" fill="#efefef" stroke="#dadada" strokeWidth="2"/>
+      <path d="M421 290V414Q421 422 429 422H608Q616 422 616 414V251" fill="none" stroke="#c6c6c6" strokeWidth="7" strokeLinecap="round"/>
           <text x="450" y="22">CALLE</text>
           <text x="553" y="571">PARQUE</text>
           <text x="120" y="149" fontSize="12">JARDINERAS</text>
           <text x="83" y="524">ÁRBOL</text>
           <text x="402" y="133" fontSize="12">ACCESO</text>
-          <text x="549" y="332" fontSize="16" fill="#666">CAFÉ WILLYS</text>
-          <text transform="translate(664 353) rotate(90)" fontSize="12">BARRA</text>
+          <text x="500" y="332" fontSize="15" fill="#666">CAFÉ WILLYS</text>
+          <text transform="translate(594 338) rotate(90)" fontSize="12">BARRA</text>
     </g>
   );
 }
 
-export default function FloorPlan({selected, onSelect, occupied, heat, focus=false, drawerWidth=0, service, heatLabels}: Props) {
+export default function FloorPlan({selected, onSelect, occupied, heat, focus=false, drawerWidth=0, service, heatLabels,barSelection=[],barGroups=[]}: Props) {
   const viewport = useRef<SVGSVGElement>(null);
   const [now,setNow] = useState(Date.now);
   const timing = !heat && !!service && Object.keys(service).length>0;
@@ -169,7 +170,11 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
       <g transform={`scale(1 ${stretch})`}><Landmarks portrait={portrait}/></g>
       {tables.map(({id,zone,seats}, i) => {
         const [x,y] = points[i];
-        const active = selected === id;
+        const stool = seats===1;
+        const active = selected===id || (stool && barSelection.includes(id));
+        const linked = stool && !heat && (barGroups.some(group=>group.length>1&&group.includes(id))||
+          (barSelection.length>1 && barSelection.includes(id)));
+        const radius = portrait ? 32 : 30;
         const info = heat ? undefined : service?.[id];
         const busy = occupied.includes(id) || !!info;
         const value = heat?.[id] ?? 0;
@@ -182,7 +187,7 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
         const details = timer ? `${info?.name?", "+info.name:""}, ${timer.waiting?"en espera":"permanencia"} ${timer.value}` : metric?", "+metric:"";
         return (
           <g key={id} role="button" tabIndex={target && !active ? -1 : 0} aria-pressed={active}
-            aria-label={`Mesa, ${zone}, ${locationHint[i]}, ${seats} puestos, ${status}${details}`}
+            aria-label={`${stool?"Taburete":"Mesa"}, ${zone}, ${locationHint[i]}, ${stool?"1 puesto":seats+" puestos"}, ${status}${linked?", cuenta compartida":""}${details}`}
             className="willys-seat" transform={`translate(${x} ${y*stretch})`}
             onClick={()=>onSelect(id)}
             onKeyDown={event=>{
@@ -196,6 +201,14 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
               fill={grouped?"#ececec":"transparent"} stroke={active?"#151515":grouped?"#d3d3d3":"none"}
               strokeWidth={active?3.5:1.2}/>
             <g aria-hidden="true" pointerEvents="none">
+              {stool ? <>
+                <circle className="table-outline" r={radius} fill={fill} stroke="#333" strokeWidth="3"/>
+                <circle r={radius-6} fill="none" stroke={busy&&!heat?"#fff":"#666"} opacity=".45" strokeWidth="1.5"/>
+                {linked&&<g transform={`translate(${radius*.84} ${-radius*.58})`}>
+                  <circle r="15" fill="#333" stroke="white" strokeWidth="2"/>
+                  <path d="M-3 5h-3a5 5 0 0 1 0-10h3M3-5h3a5 5 0 0 1 0 10H3M-5 0H5" transform="rotate(-40)" stroke="white" fill="none" strokeWidth="2.5" strokeLinecap="round"/>
+                </g>}
+              </> : <>
               {[0,90,180,270].map(angle=>{
                 if((id===1&&angle===180)||(id===3&&angle===0)) return null;
                 const side = (angle+(portrait?90:0))%360;
@@ -206,8 +219,9 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
               })}
               <rect className="table-outline" x={-tableW/2} y={-tableH/2} width={tableW} height={tableH}
                 rx={portrait?13:10} fill={fill} stroke={timer?.waiting?"#181818":"#444"} strokeWidth={portrait?3.5:2.25}/>
+              </>}
               {busy && !heat && <g color="white">
-                <SymbolMark kind={info?.delivered?"check":"clock"} size={tableH*.59}/>
+                <SymbolMark kind={info?.delivered?"check":"clock"} size={stool?radius:tableH*.59}/>
               </g>}
             </g>
             {info && timer && <Ticket name={info.name} timer={timer} half={half} span={span} font={font}/>}

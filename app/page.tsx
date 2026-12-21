@@ -28,6 +28,7 @@ function ServiceStatus({order}:{order:Order}){
  </div>
 }
 const key = "willys-local-v1";
+const stools=[12,13,14];
 type Product = {id:string;name:string;category:string;description:string|null;price:number|null};
 const money = (value:number) => "$" + value.toLocaleString("es-CO");
 
@@ -70,6 +71,7 @@ function Workspace({client,profile,logout,endShift}:Access){
  const [saving,setSaving]=useState(false);
  const [error,fail] = useState("");
  const [active,select] = useState(1);
+ const [point,pointAt]=useState(1);
  const [drawer,open]=useState<"nav"|"order"|null>(null);
  const cash=useCashSession(client,!!checkout&&drawer==="order"&&!staff);
  useEffect(()=>{setPayment(null)},[cash.session]);
@@ -116,9 +118,29 @@ function Workspace({client,profile,logout,endShift}:Access){
  },[metric]);
  const [search,find] = useState("");
  const [category,filter] = useState("");
- const draft=drafts[active]??book.orders[active]??{people:1,items:{},version:book.versions[active]};
- const conflict=!!drafts[active]&&draft.version!==book.versions[active];
+ const bar=stools.includes(active);
+ const barGroups=stools.flatMap(id=>book.orders[id]?.barSeats?.length?[book.orders[id].barSeats!]:[]);
+ const ownerOf=(id:number)=>stools.find(n=>book.orders[n]?.barSeats?.includes(id));
+ const draftOwner=(id:number)=>stools.find(n=>drafts[n]?.barSeats?.includes(id));
+ const draft:Order=drafts[active]??book.orders[active]??{people:1,items:{},version:book.versions[active],
+   ...(bar?{barSeats:[active],seatVersions:{[active]:book.versions[active]}}:{})};
+ const seats=draft.barSeats??[];
+ const owner=bar?ownerOf(point):undefined;
+ const conflict=!!drafts[active]&&draft.version!==book.versions[active] ||
+   !!owner&&owner!==active || !!draft.seatVersions&&seats.some(id=>draft.seatVersions![id]!==book.versions[id]||!!ownerOf(id));
+ useEffect(()=>{
+   if(!bar||drawer!=="order"||saving||drafts[active]||checkout||cancelVersion!==null)return;
+   if(point!==active&&!book.orders[active]?.barSeats?.includes(point))select(ownerOf(point)??point);
+   else if(owner&&owner!==active)select(owner);
+ },[bar,drawer,saving,drafts,active,checkout,cancelVersion,point,book,owner]);
  function edit(next:Order){if(saving||!ready||conflict)return;fail("");setDrafts(prev=>({...prev,[active]:next}))}
+ function toggleSeat(id:number){
+   if(!bar||order||id===active||ownerOf(id)||draftOwner(id)&&draftOwner(id)!==active)return;
+   const ids=seats.includes(id)?seats.filter(n=>n!==id):[...seats,id];
+   if(id===point&&!ids.includes(id))pointAt(active);
+   if(ids.length===1&&!hasItems(draft)){clearDraft();return}
+   edit({...draft,barSeats:ids,people:ids.length,seatVersions:Object.fromEntries(ids.map(n=>[n,book.versions[n]]))});
+ }
  useEffect(()=>{
   try {
    const saved=localStorage.getItem(key);
@@ -129,11 +151,15 @@ function Workspace({client,profile,logout,endShift}:Access){
  const order = book.orders[active];
  const legacyCount=Object.keys(legacy).length;
  const registered=Object.fromEntries(Object.entries(book.orders).filter(([,o])=>hasItems(o)));
- const service=Object.fromEntries(Object.entries(registered).map(([id,o])=>[id,serviceFor(o)]));
- const occupied = Object.keys(registered).map(Number);
+ const service=Object.fromEntries(Object.entries(registered).flatMap(([id,o])=>
+   (o.barSeats?.length?o.barSeats:[Number(id)]).map(n=>[n,serviceFor(o)])));
+ const occupied = Object.keys(service).map(Number);
+ const freeStools=stools.filter(id=>!occupied.includes(id)).length;
+ const freeTables=tables.filter(t=>!stools.includes(t.id)&&!occupied.includes(t.id)).length;
  const seated = Object.values(registered).reduce((count,o)=>count+o.people,0);
  const times=metric==="time"?occupiedTime(visits,registered,now):{};
- const counts = tables.map(t=>({...t,value:metric==="time"?(times[t.id]??0):visits.reduce((n,v)=>n+(v.table_id===t.id?(metric==="people"?v.guests:1):0),0)})).sort((a,b)=>b.value-a.value);
+ const counts = tables.map(t=>({...t,value:metric==="time"?(times[t.id]??0):visits.reduce((n,v)=>
+   n+(v.bar_seats?.length?Number(v.bar_seats.includes(t.id)):v.table_id===t.id?(metric==="people"?v.guests:1):0),0)})).sort((a,b)=>b.value-a.value);
  const heatLabels=Object.fromEntries(counts.map(t=>[t.id,metric==="time"?duration(t.value):String(t.value)]));
  const leaders=counts.filter(t=>t.value>0&&t.value===counts[0].value);
  const heat = metric ? Object.fromEntries(counts.map(t=>[t.id,t.value/Math.max(counts[0].value,1)])) : null;
@@ -145,12 +171,13 @@ function Workspace({client,profile,logout,endShift}:Access){
  const estimate=rows.reduce((sum,p)=>sum+draft.items[p.id]*(p.price??0),0);
  const dirty=!!drafts[active]&&(!order||draft.people!==order.people||JSON.stringify(draft.items)!==JSON.stringify(order.items));
  const total=!dirty&&order?.total!=null?order.total:estimate;
- const canSave=catalogState==="ready"&&!unavailable&&hasItems(draft);
+ const canSave=catalogState==="ready"&&!unavailable&&hasItems(draft)&&
+   (!bar||seats.every(id=>book.versions[id]!=null));
  function choose(id:number){
   trigger.current=document.activeElement;
   if(saving)return;
   setCheckout(null);setPayment(null);setCancelVersion(null);setReason("");
-  fail(""); select(id);find("");filter("");showReview(false);open("order");
+  fail("");pointAt(id);select(ownerOf(id)??draftOwner(id)??id);find("");filter("");showReview(false);open("order");
  }
  function change(id:string,by:number){
   const items={...draft.items};
@@ -200,7 +227,8 @@ function Workspace({client,profile,logout,endShift}:Access){
  const quantity=rows.reduce((sum,p)=>sum+draft.items[p.id],0);
  return <>
  <main inert={!!drawer||!!staff}>
-  <FloorPlan service={service} heatLabels={heatLabels} selected={drawer==="order"?active:null} occupied={occupied} heat={heat} onSelect={choose} focus={drawer==="order"} drawerWidth={width}/>
+  <FloorPlan service={service} heatLabels={heatLabels} selected={drawer==="order"?point:null} occupied={occupied} heat={heat} onSelect={choose} focus={drawer==="order"} drawerWidth={width}
+   barGroups={barGroups} barSelection={drawer==="order"&&bar&&!conflict?seats:[]}/>
   <header>
    <div className="float">
     <button aria-label="Abrir menú" aria-expanded={drawer==="nav"} onClick={e=>{trigger.current=e.currentTarget;open("nav")}}><Menu/></button>
@@ -208,7 +236,10 @@ function Workspace({client,profile,logout,endShift}:Access){
    </div>
    <div className="map-tools">
    {metric?<select className="float" aria-label="Mapa de calor" value={metric} onChange={e=>setMetric(e.target.value as typeof metric)}><option value="visits">Visitas</option><option value="people">Comensales</option><option value="time">Tiempo ocupado</option></select>:
-   <div className="float stats"><span><CircleCheck/>{ready?tables.length-occupied.length:"–"} libres</span><span><Users/>{ready?seated:"–"}</span></div>}
+   <div className="float stats">
+    <span title="Mesas libres">{ready?freeTables:"–"} libres</span>
+    <span title="Puestos libres en barra">Barra {ready?freeStools:"–"}/3</span>
+    <span title="Personas"><Users/>{ready?seated:"–"}</span></div>}
    <Alerts client={client} admin={profile.role==="admin"} connected={ready&&online}
     navigate={(target,id)=>{
      if(saving)return;
@@ -255,14 +286,14 @@ function Workspace({client,profile,logout,endShift}:Access){
    </details>)}
   </section>}
  </aside>
- <aside ref={panel} inert={drawer!=="order"||!!staff} role="dialog" aria-modal="true" aria-label="Mesa seleccionada" aria-busy={saving} className={"order"+(drawer==="order"?" visible":"")}>
-  <div className="row"><h2>Mesa</h2><span className="pill">{!hasItems(order)?"Libre":order?.deliveredAt?"Entregada":"En espera"}</span><button disabled={saving} aria-label="Cerrar panel" onClick={()=>open(null)}><X/></button></div>
-  <p><MapPin/>{table.zone}<Armchair/>{table.seats} puestos</p>
+ <aside ref={panel} inert={drawer!=="order"||!!staff} role="dialog" aria-modal="true" aria-label={bar?"Barra":"Mesa seleccionada"} aria-busy={saving} className={"order"+(drawer==="order"?" visible":"")}>
+  <div className="row"><h2>{bar?"Barra":"Mesa"}</h2><span className="pill">{conflict?"Cambió":!hasItems(order)?"Libre":order?.deliveredAt?"Entregada":"En espera"}</span><button disabled={saving} aria-label="Cerrar panel" onClick={()=>open(null)}><X/></button></div>
+  {bar?<p><Armchair/>{seats.length===1?"1 puesto · Cuenta individual":seats.length+" puestos · Cuenta compartida"}</p>:<p><MapPin/>{table.zone}<Armchair/>{table.seats} puestos</p>}
   {cancelVersion!==null?<section className="checkout cancellation">
    <h3>Cancelar pedido</h3>
    {changedBeforeCancel?<p role="alert">La mesa cambió. Vuelve a revisar el pedido antes de cancelar.</p>:<>
     <div className="charge"><span>Total del pedido guardado</span><b>{money(order.total??0)}</b></div>
-    <p>Se cancelará todo el pedido y se liberará la mesa sin registrar una venta ni una visita.</p>
+    <p>Se cancelará todo el pedido y se liberará {bar?"la barra seleccionada":"la mesa"} sin registrar una venta ni una visita.</p>
     <p>{order.deliveredAt?"No se repondrá el inventario de los productos entregados.":"Solo se repondrá el inventario de los productos pendientes de entrega."}</p>
     {dirty&&<p>También se descartarán tus cambios sin guardar.</p>}
     <label>Motivo de cancelación<textarea required rows={3} maxLength={500} value={reason} disabled={saving} onChange={e=>setReason(e.target.value)}/></label>
@@ -284,7 +315,7 @@ function Workspace({client,profile,logout,endShift}:Access){
        <button disabled={saving} aria-pressed={payment?.method==="cash"} onClick={()=>setPayment({method:"cash",session:cash.session!})}><Banknote/>Efectivo</button>
        <button disabled={saving} aria-pressed={payment?.method==="transfer"} onClick={()=>setPayment({method:"transfer",session:cash.session!})}><Landmark/>Transferencia</button>
       </div>
-      <p>Confirma solo después de recibir el dinero. Se registrará el pago y se liberará la mesa.</p>
+      <p>Confirma solo después de recibir el dinero. Se registrará el pago y se liberará {bar?"la barra seleccionada":"la mesa"}.</p>
       <button className="primary" disabled={saving||!ready||!payment||payment.session!==cash.session} onClick={confirmPayment}>{saving?"Registrando…":"Confirmar cobro"}</button>
      </>}
    </>}
@@ -292,10 +323,23 @@ function Workspace({client,profile,logout,endShift}:Access){
    <button className="close" disabled={saving} onClick={()=>{setCheckout(null);setPayment(null);fail("");showReview(true)}}>Volver al pedido</button>
   </section>:<>
   {drawer==="order"&&order&&(hasItems(order)?<ServiceStatus order={order}/>:<p>Registro anterior sin productos · {order.people} personas. Agrega productos o libera la mesa.</p>)}
-  {metric&&<strong>{metric==="time"?"Tiempo acumulado":metric==="people"?"Comensales":"Visitas"}: {heatLabels[active]}</strong>}
-  <div className="row guests"><strong>Comensales</strong><div className="step">
+  {metric&&<strong>{metric==="time"?"Tiempo acumulado":metric==="people"?"Comensales":"Visitas"}: {heatLabels[point]}</strong>}
+  {bar?<div className="bar-choice" role="group" aria-label="Puestos de barra">
+   <small>{order?"Puestos de esta cuenta":"Toca otros puestos libres para unirlos"}</small>
+   <div>{[14,13,12].map((id,i)=>{
+    const chosen=seats.includes(id);
+    const blocked=!chosen&&(!!ownerOf(id)||!!draftOwner(id));
+    const state=chosen?"Incluido":blocked?ownerOf(id)?"Ocupado":"Borrador":"Libre";
+    return <button key={id} aria-pressed={chosen} aria-label={["Parque","Centro","Calle"][i]+" · "+state}
+      disabled={saving||!ready||conflict||!!order||id===active||blocked}
+      onClick={()=>toggleSeat(id)}>
+       {chosen?<Check/>:blocked?<UserRound/>:<Armchair/>}
+       {["Parque","Centro","Calle"][i]}
+    </button>
+   })}</div>
+  </div>:<div className="row guests"><strong>Comensales</strong><div className="step">
    <button aria-label="Menos personas" disabled={saving||draft.people<=1} onClick={()=>edit({...draft,people:draft.people-1})}><Minus/></button>{draft.people}
-   <button disabled={saving||draft.people>=99} aria-label="Más personas" onClick={()=>edit({...draft,people:draft.people+1})}><Plus/></button></div></div>
+   <button disabled={saving||draft.people>=99} aria-label="Más personas" onClick={()=>edit({...draft,people:draft.people+1})}><Plus/></button></div></div>}
   <div className="tabs">
    <button aria-pressed={!review} onClick={()=>showReview(false)}><Coffee/>Carta</button>
    <button aria-pressed={review} onClick={()=>showReview(true)}><ShoppingBag/>Pedido ({quantity})</button>
@@ -315,7 +359,7 @@ function Workspace({client,profile,logout,endShift}:Access){
    {unavailable&&dirty&&<p role="alert">Retira del pedido los productos sin precio.</p>}
    <div className="row total" aria-live="polite">Subtotal<b>{dirty&&unavailable?"—":money(total)}</b></div>
    {conflict?<><p role="alert">La mesa cambió en otro dispositivo. Tu borrador no se guardó.</p>
-   <button className="primary" onClick={()=>{if(confirm("¿Descartar este borrador y recargar la mesa?")){clearDraft();void load()}}}>Recargar mesa</button></>:order&&!hasItems(draft)?
+   <button className="primary" onClick={()=>{if(confirm("¿Descartar este borrador y recargar?")){clearDraft();select(ownerOf(point)??point);void load()}}}>Recargar {bar?"barra":"mesa"}</button></>:order&&!hasItems(draft)?
     dirty&&<button className="close" disabled={saving} onClick={clearDraft}>Deshacer cambios</button>:order&&!dirty&&hasItems(order)&&!order.deliveredAt?
     <button className="primary" disabled={!ready||saving} onClick={()=>save("deliver")}><CircleCheck/>Marcar como entregado</button>:
     (!order||dirty)&&<button className="primary" disabled={!ready||saving||!canSave} onClick={()=>save("save")}>{hasItems(order)?"Guardar cambios":"Guardar pedido"}{order?<CircleCheck/>:<ChevronRight/>}</button>}

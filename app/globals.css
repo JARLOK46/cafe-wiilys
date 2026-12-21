@@ -137,3 +137,17 @@ main[inert] .notices{visibility:hidden}
  .table-key span+span{border:0}
  .table-key button{min-width:34px}
 }
+
+/* Taburetes: en vertical, parque a la izquierda; en escritorio, calle arriba. */
+.bar-choice{margin:10px 0}
+.bar-choice>div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.bar-choice button{border:1px solid #ccc;flex-direction:column;gap:2px;padding:5px 0;font-size:12px}
+.bar-choice button[aria-pressed=true]{background:#232323;color:white;opacity:1;border-color:#232323}
+.bar-choice button:disabled:not([aria-pressed=true]){background:var(--base)}
+@media(orientation:landscape){.bar-choice>div{direction:rtl}}
+@media(max-width:520px){
+ .map-tools .stats span{font-size:12px;padding-inline:5px;gap:3px;white-space:nowrap}
+ .map-tools .stats svg{width:15px}
+ header h1{font-size:17px;padding-right:8px}
+}
+@media(max-width:375px){header h1{display:none}}
