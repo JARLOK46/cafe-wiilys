@@ -17,6 +17,14 @@ header{position:absolute;inset:10px 14px auto;justify-content:space-between;poin
 .float span{font-size:14px;gap:6px;padding:0 13px}
 .float span+span{border-left:1px solid var(--line)}
 .stats{height:46px}
+.map-tools{display:flex;align-items:center;gap:8px;pointer-events:auto}
+@media(max-width:400px){
+ header h1{font-size:17px;padding-right:9px}
+ .map-tools{gap:4px}
+ .map-tools select.float{max-width:42vw}
+ .map-tools .stats span{gap:4px;padding:0 5px;font-size:12px}
+}
+@media(max-width:340px){.map-tools .stats span:first-child svg{display:none}}
 .legend{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);padding:9px 0}
 .legend span{font-size:13px;color:#535353}
 .legend svg,p svg.lucide{width:15px;height:15px}

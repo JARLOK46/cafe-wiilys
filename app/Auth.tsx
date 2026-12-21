@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Coffee } from "lucide-react";
 import "./auth.css";
+import {disablePush} from "./push";
 
 export type Profile={id:string;full_name:string;email:string;role:"employee"|"admin";hourly_rate:number};
 export type Access={client:SupabaseClient;profile:Profile;logout:()=>void;endShift:()=>void};
@@ -83,6 +84,8 @@ function Session({id,client,children}:AuthProps&{id:string;client:SupabaseClient
  const [busy,setBusy]=useState(false);
  const [attempt,retry]=useState(0);
  async function logout(){
+  try { await Promise.race([disablePush(client),new Promise((_,reject)=>setTimeout(reject,4000))]); }
+  catch { alert("No se pudo verificar la baja de las alertas. Si compartes este dispositivo, bloquea las notificaciones del sitio."); }
   const {error}=await client.auth.signOut({scope:"local"});
   if(error)alert("No se pudo cerrar la sesión. Revisa tu conexión.");
  }

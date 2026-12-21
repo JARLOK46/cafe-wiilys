@@ -6,6 +6,7 @@ import Auth, {type Access} from "./Auth";
 import Staff from "./Staff";
 import Products from "./Products";
 import CashRegister from "./CashRegister";
+import Alerts from "./Alerts";
 import {Banknote, Landmark, Wallet, CircleX} from "lucide-react";
 import {UserRound, Settings, LogOut, Package, Check, Clock3, Boxes} from "lucide-react";
 
@@ -205,8 +206,18 @@ function Workspace({client,profile,logout,endShift}:Access){
     <button aria-label="Abrir menú" aria-expanded={drawer==="nav"} onClick={e=>{trigger.current=e.currentTarget;open("nav")}}><Menu/></button>
     <h1>Willy’s</h1>
    </div>
+   <div className="map-tools">
    {metric?<select className="float" aria-label="Mapa de calor" value={metric} onChange={e=>setMetric(e.target.value as typeof metric)}><option value="visits">Visitas</option><option value="people">Comensales</option><option value="time">Tiempo ocupado</option></select>:
    <div className="float stats"><span><CircleCheck/>{ready?tables.length-occupied.length:"–"} libres</span><span><Users/>{ready?seated:"–"}</span></div>}
+   <Alerts client={client} admin={profile.role==="admin"} connected={ready&&online}
+    navigate={(target,id)=>{
+     if(saving)return;
+     setStaff(null);open(null);
+     if(target==="table"&&id&&tables.some(t=>t.id===id)){setMetric(null);choose(id)}
+     else if(target==="profile"||target==="cash")setStaff(target)
+     else if(profile.role==="admin"&&target!=="table")setStaff(target==="staff"?"admin":target)
+    }}/>
+   </div>
   </header>
   <div className={metric?"float legend":"float legend table-key"}>
    {metric?<><span>Menor</span><div className="gradient"/><span>{leaders.length?(leaders.length>1?"Empate · ":"Máx. ")+heatLabels[leaders[0].id]:"Sin datos"}</span></>:<>
