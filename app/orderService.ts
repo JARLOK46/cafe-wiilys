@@ -1,0 +1,141 @@
+import {useCallback,useEffect,useRef,useState} from "react";
+import type {SupabaseClient} from "@supabase/supabase-js";
+
+export type Order = {
+  people:number;
+  items:Record<string,number>;
+  deliveredItems?:Record<string,number>;
+  version?:number;
+  total?:number;
+  employeeName?:string;
+  orderedAt?:number;
+  openedAt?:number;
+  waitingSince?:number;
+  deliveredAt?:number;
+};
+
+export function hasItems(order?:Order) {
+  return !!order && Object.values(order.items).some(quantity=>quantity>0);
+}
+
+export function serviceFor(order:Order){
+  return {
+    name:order.employeeName??"",
+    openedAt:order.openedAt!,
+    deliveredAt:order.deliveredAt??null,
+    waitingSince:order.deliveredAt?null:order.waitingSince??null,
+    delivered:!!order.deliveredAt
+  };
+}
+
+type Row = {
+  table_id:number; version:number; guests:number; items:Record<string,number>;
+  delivered_items:Record<string,number>; opened_at:string|null; ordered_at:string|null;
+  ordered_by:string|null; delivered_at:string|null; total:number;
+};
+type Book = {orders:Record<number,Order>; versions:Record<number,number>};
+type Visit = {table_id:number; guests:number;opened_at:string;closed_at:string};
+
+export function duration(ms:number){
+  const seconds=Math.max(0,Math.floor(ms/1000));
+  return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
+    .map(v=>String(v).padStart(2,"0")).join(":");
+}
+
+export function occupiedTime(visits:Visit[],orders:Record<number,Order>,now:number){
+  const totals:Record<number,number>={};
+  const closed=new Set<string>();
+  for(const v of visits){
+    const start=Date.parse(v.opened_at),end=Date.parse(v.closed_at);
+    if(!(end>start))continue;
+    totals[v.table_id]=(totals[v.table_id]??0)+(end-start);
+    closed.add(v.table_id+":"+start);
+  }
+  for(const [id,order] of Object.entries(orders)){
+    if(!order.openedAt||closed.has(id+":"+order.openedAt))continue;
+    totals[+id]=(totals[+id]??0)+Math.max(0,now-order.openedAt);
+  }
+  return totals;
+}
+
+function merge(book:Book,rows:Row[]){
+  const orders={...book.orders}, versions={...book.versions};
+  for(const r of rows){
+    const id=r.table_id;
+    if(r.version<=(versions[id]??-1))continue;
+    versions[id]=r.version;
+    if(!r.opened_at){delete orders[id];continue}
+    const time=r.ordered_at?Date.parse(r.ordered_at):undefined;
+    orders[id]={people:r.guests,items:r.items,deliveredItems:r.delivered_items,openedAt:Date.parse(r.opened_at),
+      version:r.version,total:r.total,employeeName:r.ordered_by??undefined,orderedAt:time,
+      waitingSince:time,deliveredAt:r.delivered_at?Date.parse(r.delivered_at):undefined};
+  }
+  return {orders,versions};
+}
+
+export function useOrders(client:SupabaseClient){
+  const [book,update]=useState<Book>({orders:{},versions:{}});
+  const [visits,setVisits]=useState<Visit[]>([]);
+  const [ready,setReady]=useState(false);
+  const [online,status]=useState(false);
+  const [heatError,setHeatError]=useState(false);
+  const generation=useRef(0);
+  const load=useCallback(async()=>{
+    const current=++generation.current;
+    const result=await client.from("table_orders").select("*").returns<Row[]>();
+    if(current!==generation.current)return;
+    if(!result.data?.length){setReady(false);return}
+    update(prev=>merge(prev,result.data));setReady(true);
+  },[client]);
+  const heatGeneration=useRef(0);
+  const loadHeat=useCallback(async()=>{
+    const current=++heatGeneration.current;
+    const all:Visit[]=[];
+    while(current===heatGeneration.current){
+      const result=await client.from("visits").select("table_id,guests,opened_at,closed_at").order("closed_at").order("id")
+        .range(all.length,all.length+499).returns<Visit[]>();
+      if(current!==heatGeneration.current)return;
+      if(!result.data){setHeatError(true);return}
+      all.push(...result.data);
+      if(result.data.length<500){setVisits(all);setHeatError(false);break}
+    }
+  },[client]);
+  useEffect(()=>{
+    let disposed=false;
+    const refresh=()=>{void load();void loadHeat()};
+    const channel=client.channel("cafe-shared-orders")
+      .on("postgres_changes",{event:"*",schema:"public",table:"table_orders"},()=>void load())
+      .on("postgres_changes",{event:"*",schema:"public",table:"visits"},()=>void loadHeat())
+      .subscribe(state=>{
+        if(disposed)return;
+        status(state==="SUBSCRIBED");
+        if(state==="SUBSCRIBED")refresh();
+      });
+    refresh();
+    window.addEventListener("online",refresh);
+    window.addEventListener("focus",refresh);
+    return ()=>{
+      disposed=true;generation.current++;heatGeneration.current++;
+      window.removeEventListener("online",refresh);window.removeEventListener("focus",refresh);
+      void client.removeChannel(channel);
+    };
+  },[client,load,loadHeat]);
+  useEffect(()=>{
+    const timer=setInterval(()=>{if(!document.hidden){void load();void loadHeat()}},online?45000:7000);
+    return ()=>clearInterval(timer);
+  },[online,load,loadHeat]);
+  async function commit(table:number,version:number,action:"close"|"deliver"|"save",draft:Order){
+    const {data,error}=await client.rpc("update_order",{
+      p_table_id:table,p_version:version,p_action:action,
+      ...(action==="save"?{p_guests:draft.people,p_items:draft.items}:{})
+    });
+    if(error||!data){
+      await load();
+      throw Error(error?.code==="40001"?"La mesa cambió en otro dispositivo.":"No se pudo guardar. Verifica la conexión y el turno.");
+    }
+    const row:Row=Array.isArray(data)?data[0]:data;
+    update(prev=>merge(prev,[row]));
+    if(action==="close")void loadHeat();
+  }
+  return {book,visits,ready,online,heatError,load,commit};
+}

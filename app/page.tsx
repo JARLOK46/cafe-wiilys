@@ -1,15 +1,29 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Armchair, ChartNoAxesColumn, ChevronRight, CircleCheck, Coffee, Grid2X2, MapPin, Minus, Plus, ReceiptText, Search, Users, X, Menu, ShoppingBag, HardDrive } from "lucide-react";
+import { Armchair, ChartNoAxesColumn, ChevronRight, CircleCheck, Coffee, Grid2X2, MapPin, Minus, Plus, ReceiptText, Search, Users, X, Menu, ShoppingBag, RefreshCw } from "lucide-react";
 import FloorPlan, { tables as layout } from "./FloorPlan";
 import cached from "../menu.json";
 import Auth, {type Access} from "./Auth";
 import Staff from "./Staff";
-import {UserRound, Settings, LogOut} from "lucide-react";
+import Products from "./Products";
+import {UserRound, Settings, LogOut, Package} from "lucide-react";
 
-type Order = {people:number, items:Record<string,number>};
-type Visit = Order & {table:number, ended:number,total:number};
-type Book = {orders:Record<number,Order>, visits:Visit[]};
+import {type Order,hasItems,useOrders,serviceFor,duration,occupiedTime} from "./orderService";
+
+function ServiceStatus({order}:{order:Order}){
+ const [now,setNow]=useState(Date.now);
+ const {name,waitingSince,deliveredAt,openedAt}=serviceFor(order);
+ useEffect(()=>{
+  const timer=setInterval(()=>setNow(Date.now()),1000);
+  return ()=>clearInterval(timer);
+ },[]);
+ const clock=(stamp:number)=>new Date(stamp).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit",timeZone:"America/Bogota"});
+ return <div className="service-info">
+  <span>En mesa: {duration(now-openedAt)}</span>
+  {name&&<span>{name}{order.orderedAt?" · "+clock(order.orderedAt):""}</span>}
+  {deliveredAt?<strong>Desde entrega: {duration(now-deliveredAt)}</strong>:waitingSince?<strong>Espera: {duration(now-waitingSince)}</strong>:null}
+ </div>
+}
 const key = "willys-local-v1";
 type Product = Omit<typeof cached[number], 'price'> & {price:number|null};
 const money = (value:number) => "$" + value.toLocaleString("es-CO");
@@ -21,7 +35,7 @@ export default function Page(){
  return <Auth>{access=><Workspace key={access.profile.id} {...access}/>}</Auth>
 }
 function Workspace({client,profile,logout,endShift}:Access){
- const [staff,setStaff]=useState<"admin"|"profile"|null>(null);
+ const [staff,setStaff]=useState<"admin"|"profile"|"products"|null>(null);
  const [menu,setMenu]=useState<Product[]>(cached);
  const [tables,setTables]=useState(layout);
  const categories = Array.from(new Set(menu.map(p=>p.category)));
@@ -37,8 +51,9 @@ function Workspace({client,profile,logout,endShift}:Access){
   }).catch(()=>{ /* Continuar con la copia local sin conexión. */ });
   return ()=>controller.abort();
  },[]);
- const [book,update] = useState<Book>({orders:{},visits:[]});
- const [ready,enable] = useState(false);
+ const {book,visits,ready,online,heatError,load,commit}=useOrders(client);
+ const [legacy,setLegacy]=useState<Record<number,Order>>({});
+ const [saving,setSaving]=useState(false);
  const [error,fail] = useState("");
  const [active,select] = useState(1);
  const [drawer,open]=useState<"nav"|"order"|null>(null);
@@ -63,7 +78,7 @@ function Workspace({client,profile,logout,endShift}:Access){
   const element=drawer==="nav"?nav.current:panel.current;
   element?.querySelector("button")?.focus({preventScroll:true});
   function keydown(event:KeyboardEvent){
-   if(event.key==="Escape")open(null);
+   if(event.key==="Escape"&&!saving)open(null);
    if(event.key==="Tab"&&element){
     const controls=element.querySelectorAll<HTMLElement>("button:not(:disabled),input,select");
     const first=controls[0],last=controls[controls.length-1];
@@ -73,31 +88,45 @@ function Workspace({client,profile,logout,endShift}:Access){
   }
   document.addEventListener("keydown",keydown);
   return ()=>document.removeEventListener("keydown",keydown);
- },[drawer]);
- const [metric,setMetric] = useState<"visits"|"people"|null>(null);
+ },[drawer,saving]);
+ const [metric,setMetric] = useState<"visits"|"people"|"time"|null>(null);
+ const [now,tick]=useState(Date.now);
+ useEffect(()=>{
+  if(metric!=="time")return;
+  tick(Date.now());
+  const timer=setInterval(()=>tick(Date.now()),1000);
+  return ()=>clearInterval(timer);
+ },[metric]);
  const [search,find] = useState("");
  const [category,filter] = useState("");
- const draft=drafts[active]??book.orders[active]??{people:1,items:{}};
- function edit(next:Order){setDrafts(prev=>({...prev,[active]:next}))}
+ const draft=drafts[active]??book.orders[active]??{people:1,items:{},version:book.versions[active]};
+ const conflict=!!drafts[active]&&draft.version!==book.versions[active];
+ function edit(next:Order){if(saving||!ready||conflict)return;setDrafts(prev=>({...prev,[active]:next}))}
  useEffect(()=>{
   try {
    const saved=localStorage.getItem(key);
-   if(saved) update(JSON.parse(saved));
-   enable(true);
+   if(saved)setLegacy(JSON.parse(saved).orders??{});
   } catch {fail("No se pudieron leer los pedidos de este navegador.")}
  },[]);
  const table = tables.find(t=>t.id===active)!;
  const order = book.orders[active];
+ const legacyCount=Object.keys(legacy).length;
+ const service=Object.fromEntries(Object.entries(book.orders).map(([id,o])=>[id,serviceFor(o)]));
  const occupied = Object.keys(book.orders).map(Number);
  const seated = Object.values(book.orders).reduce((count,o)=>count+o.people,0);
- const counts = tables.map(t=>({...t,value: book.visits.reduce((n,v)=>n+(v.table===t.id?(metric==="people"?v.people:1):0),0)})).sort((a,b)=>b.value-a.value);
+ const times=metric==="time"?occupiedTime(visits,book.orders,now):{};
+ const counts = tables.map(t=>({...t,value:metric==="time"?(times[t.id]??0):visits.reduce((n,v)=>n+(v.table_id===t.id?(metric==="people"?v.guests:1):0),0)})).sort((a,b)=>b.value-a.value);
+ const heatLabels=Object.fromEntries(counts.map(t=>[t.id,metric==="time"?duration(t.value):String(t.value)]));
+ const leaders=counts.filter(t=>t.value>0&&t.value===counts[0].value);
  const heat = metric ? Object.fromEntries(counts.map(t=>[t.id,t.value/Math.max(counts[0].value,1)])) : null;
  const rows = menu.filter(p=>draft.items[p.id]>0 && !pending(p));
- const total = rows.reduce((sum,p)=>sum+draft.items[p.id]*p.price!,0);
- const dirty = JSON.stringify(order??{people:1,items:{}})!==JSON.stringify(draft);
+ const estimate = rows.reduce((sum,p)=>sum+draft.items[p.id]*p.price!,0);
+ const dirty=!!drafts[active]&&(!order||draft.people!==order.people||JSON.stringify(draft.items)!==JSON.stringify(order.items));
+ const total=!dirty&&order?.total!=null?order.total:estimate;
  function choose(id:number){
   trigger.current=document.activeElement;
-  select(id);find("");filter("");showReview(false);open("order");
+  if(saving)return;
+  fail(""); select(id);find("");filter("");showReview(false);open("order");
  }
  function change(id:string,by:number){
   const items={...draft.items};
@@ -105,41 +134,43 @@ function Workspace({client,profile,logout,endShift}:Access){
   if(!items[id])delete items[id];
   edit({...draft,items});
  }
- function save(close=false){
-  if(close && !confirm("¿Cerrar la cuenta de esta mesa por "+money(total)+" y liberar la mesa?"))return;
-  const orders={...book.orders,[active]:draft};
-  let visits=book.visits;
-  if(close){
-   delete orders[active];
-   visits=[...visits,{...draft,table:active,total,ended:Date.now()}];
-  }
+ function clearDraft(){
+  setDrafts(prev=>{const next={...prev};delete next[active];return next});
+  fail("");
+ }
+ async function save(close=false,deliver=false){
+  if(!ready||saving||conflict||((deliver||close)&&dirty))return;
+  if(close&&!confirm("¿Cerrar la cuenta de esta mesa por "+money(total)+" y liberar la mesa?"))return;
+  setSaving(true);fail("");
   try{
-   const next={orders,visits};
-   localStorage.setItem(key,JSON.stringify(next));
-   update(next);
-   setDrafts(prev=>{const next={...prev};delete next[active];return next});
-   fail("");open(null);
-  }catch{fail("No se pudo guardar. Revisa el almacenamiento del navegador.")}
+   await commit(active,book.versions[active],close?"close":deliver?"deliver":"save",draft);
+   clearDraft();open(null);
+  }catch(e){fail(e instanceof Error?e.message:"No se pudo guardar.")}
+  finally{setSaving(false)}
  }
  const quantity=rows.reduce((sum,p)=>sum+draft.items[p.id],0);
  return <>
  <main inert={!!drawer||!!staff}>
-  <FloorPlan selected={drawer==="order"?active:null} occupied={occupied} heat={heat} onSelect={choose} focus={drawer==="order"} drawerWidth={width}/>
+  <FloorPlan service={service} heatLabels={heatLabels} selected={drawer==="order"?active:null} occupied={occupied} heat={heat} onSelect={choose} focus={drawer==="order"} drawerWidth={width}/>
   <header>
    <div className="float">
     <button aria-label="Abrir menú" aria-expanded={drawer==="nav"} onClick={e=>{trigger.current=e.currentTarget;open("nav")}}><Menu/></button>
     <h1>Willy’s</h1>
    </div>
-   {metric?<select className="float" aria-label="Mapa de calor" value={metric} onChange={e=>setMetric(e.target.value as typeof metric)}><option value="visits">Visitas</option><option value="people">Comensales</option></select>:
-   <div className="float stats"><span><CircleCheck/>{tables.length-occupied.length} libres</span><span><Users/>{seated}</span></div>}
+   {metric?<select className="float" aria-label="Mapa de calor" value={metric} onChange={e=>setMetric(e.target.value as typeof metric)}><option value="visits">Visitas</option><option value="people">Comensales</option><option value="time">Tiempo ocupado</option></select>:
+   <div className="float stats"><span><CircleCheck/>{ready?tables.length-occupied.length:"–"} libres</span><span><Users/>{ready?seated:"–"}</span></div>}
   </header>
   <div className="float legend">
-   {metric?<><span>Menor</span><div className="gradient"/><span>Mayor</span></>:<>
+   {metric?<><span>Menor</span><div className="gradient"/><span>{leaders.length?(leaders.length>1?"Empate · ":"Máx. ")+heatLabels[leaders[0].id]:"Sin datos"}</span></>:<>
     <span><i/>Libre</span><span><i className="busy"/>Ocupada</span></>}
-   <span title="Los pedidos solo se guardan en este navegador"><HardDrive/>Local</span>
+   {!ready?<button onClick={()=>load()}><RefreshCw/>Sin sincronizar</button>:!online?<span>Periódico</span>:null}
+  </div>
+  <div className="notices">
+   {metric&&heatError&&<p>No se pudo actualizar el historial.</p>}
+   {!!legacyCount&&<button className="float" onClick={()=>open("nav")}>Pedidos anteriores en menú ({legacyCount})</button>}
   </div>
  </main>
- <div className={"shade"+(drawer?" visible":"")} aria-hidden="true" onClick={()=>open(null)}/>
+ <div className={"shade"+(drawer?" visible":"")} aria-hidden="true" onClick={()=>!saving&&open(null)}/>
  <aside ref={nav} inert={drawer!=="nav"} role="dialog" aria-modal="true" aria-label="Navegación" className={"navigation"+(drawer==="nav"?" visible":"")}>
   <div className="row"><h2>Willy’s</h2><button aria-label="Cerrar menú" onClick={()=>open(null)}><X/></button></div>
   <nav>
@@ -147,17 +178,28 @@ function Workspace({client,profile,logout,endShift}:Access){
    <button aria-pressed={!!metric} onClick={()=>{setMetric("visits");open(null)}}><ChartNoAxesColumn/>Mapa de calor</button>
    <button onClick={()=>{open(null);setStaff("profile")}}><UserRound/>Mi perfil</button>
    {profile.role==="admin"&&<button onClick={()=>{open(null);setStaff("admin")}}><Settings/>Administración</button>}
+   {profile.role==="admin"&&<button onClick={()=>{open(null);setStaff("products")}}><Package/>Productos</button>}
    <button onClick={()=>{if(confirm("¿Cerrar sesión? Esto no termina tu turno. Para marcar la salida, ve a Mi perfil."))logout()}}><LogOut/>Cerrar sesión</button>
   </nav>
-  <p><HardDrive/>Pedidos locales en este navegador</p>
+  {!!legacyCount&&<section className="legacy">
+   <h3>Pedidos anteriores</h3>
+   <p>Solo lectura en este navegador. No se han subido. Antes de transcribir, verifica que no estén duplicados.</p>
+   {Object.entries(legacy).map(([id,old])=><details key={id}>
+    <summary>{tables.find(t=>t.id===+id)?.zone??"Mesa"} · {old.people} personas</summary>
+    <button onClick={()=>choose(+id)}>Ubicar en el plano</button>
+    {Object.entries(old.items).map(([sku,q])=><p key={sku}>{q} × {menu.find(p=>p.id===sku)?.name??sku}</p>)}
+    {!hasItems(old)&&<p>Sin productos</p>}
+   </details>)}
+  </section>}
  </aside>
- <aside ref={panel} inert={drawer!=="order"} role="dialog" aria-modal="true" aria-label="Mesa seleccionada" className={"order"+(drawer==="order"?" visible":"")}>
-  <div className="row"><h2>Mesa</h2><span className="pill">{order?"Ocupada":"Libre"}</span><button aria-label="Cerrar panel" onClick={()=>open(null)}><X/></button></div>
+ <aside ref={panel} inert={drawer!=="order"} role="dialog" aria-modal="true" aria-label="Mesa seleccionada" aria-busy={saving} className={"order"+(drawer==="order"?" visible":"")}>
+  <div className="row"><h2>Mesa</h2><span className="pill">{order?"Ocupada":"Libre"}</span><button disabled={saving} aria-label="Cerrar panel" onClick={()=>open(null)}><X/></button></div>
   <p><MapPin/>{table.zone}<Armchair/>{table.seats} puestos</p>
-  {metric&&<strong>{metric==="people"?"Comensales":"Visitas"}: {counts.find(t=>t.id===active)?.value}</strong>}
+  {drawer==="order"&&order&&<ServiceStatus order={order}/>}
+  {metric&&<strong>{metric==="time"?"Tiempo acumulado":metric==="people"?"Comensales":"Visitas"}: {heatLabels[active]}</strong>}
   <div className="row guests"><strong>Comensales</strong><div className="step">
-   <button aria-label="Menos personas" disabled={draft.people<=1} onClick={()=>edit({...draft,people:draft.people-1})}><Minus/></button>{draft.people}
-   <button aria-label="Más personas" onClick={()=>edit({...draft,people:draft.people+1})}><Plus/></button></div></div>
+   <button aria-label="Menos personas" disabled={saving||draft.people<=1} onClick={()=>edit({...draft,people:draft.people-1})}><Minus/></button>{draft.people}
+   <button disabled={saving||draft.people>=99} aria-label="Más personas" onClick={()=>edit({...draft,people:draft.people+1})}><Plus/></button></div></div>
   <div className="tabs">
    <button aria-pressed={!review} onClick={()=>showReview(false)}><Coffee/>Carta</button>
    <button aria-pressed={review} onClick={()=>showReview(true)}><ShoppingBag/>Pedido ({quantity})</button>
@@ -166,18 +208,23 @@ function Workspace({client,profile,logout,endShift}:Access){
    <select aria-label="Categoría" value={category} onChange={e=>filter(e.target.value)}><option value="">Toda la carta</option>{categories.map(c=><option key={c}>{c}</option>)}</select></div>
   <div className="catalog" key={active+category+search}>
    {menu.filter(p=>(!category||p.category===category)&&clean(p.name+" "+p.description).includes(clean(search))).map(p=>
-    <button key={p.id} disabled={pending(p)} onClick={()=>change(p.id,1)}><span>{p.name}<small>{pending(p)?"Por confirmar":money(p.price!)}{p.description?" · "+p.description:""}</small></span>{!!draft.items[p.id]&&<b>×{draft.items[p.id]}</b>}<Plus/></button>)}
+    <button key={p.id} disabled={saving||conflict||!ready||pending(p)||draft.items[p.id]>=99} onClick={()=>change(p.id,1)}><span>{p.name}<small>{pending(p)?"Por confirmar":money(p.price!)}{p.description?" · "+p.description:""}</small></span>{!!draft.items[p.id]&&<b>×{draft.items[p.id]}</b>}<Plus/></button>)}
   </div></>:<div className="items">
    {!rows.length&&<p>Sin productos</p>}
-   {rows.map(p=><div className="row product" key={p.id}><div>{p.name}<small>{money(p.price!*draft.items[p.id])}</small></div><div className="step"><button aria-label={"Quitar "+p.name} onClick={()=>change(p.id,-1)}><Minus/></button>{draft.items[p.id]}<button aria-label={"Más "+p.name} onClick={()=>change(p.id,1)}><Plus/></button></div></div>)}
+   {rows.map(p=><div className="row product" key={p.id}><div>{p.name}<small>{money(p.price!*draft.items[p.id])}</small></div><div className="step"><button disabled={saving||draft.items[p.id]<=(order?.deliveredItems?.[p.id]??0)} aria-label={"Quitar "+p.name} onClick={()=>change(p.id,-1)}><Minus/></button>{draft.items[p.id]}<button disabled={saving||draft.items[p.id]>=99} aria-label={"Más "+p.name} onClick={()=>change(p.id,1)}><Plus/></button></div></div>)}
   </div>}
   <footer>
    <div className="row total" aria-live="polite">Subtotal<b>{money(total)}</b></div>
-   <button className="primary" disabled={!ready|| (!!order&&!dirty)} onClick={()=>save()}>{order?(dirty?"Guardar cambios":"Pedido guardado"):"Abrir mesa"}{order?<CircleCheck/>:<ChevronRight/>}</button>
-   {order&&<button className="close" onClick={()=>save(true)}><ReceiptText/>Cerrar cuenta</button>}
-   {error&&<p role="alert">{error}</p>}
+   {conflict?<><p role="alert">La mesa cambió en otro dispositivo. Tu borrador no se guardó.</p>
+   <button className="primary" onClick={()=>{if(confirm("¿Descartar este borrador y recargar la mesa?")){clearDraft();void load()}}}>Recargar mesa</button></>:order&&!dirty&&hasItems(order)&&!order.deliveredAt?
+    <button className="primary" disabled={!ready||saving} onClick={()=>save(false,true)}><CircleCheck/>Marcar como entregado</button>:
+    (!order||dirty)&&<button className="primary" disabled={!ready||saving} onClick={()=>save()}>{order?"Guardar cambios":"Abrir mesa"}{order?<CircleCheck/>:<ChevronRight/>}</button>}
+   {order&&!dirty&&!conflict&&(!hasItems(order)||order.deliveredAt)&&<button disabled={!ready||saving} className="close" onClick={()=>save(true)}><ReceiptText/>Cerrar cuenta</button>}
+   {!ready&&<button onClick={()=>load()}>Reintentar conexión</button>}
+   {error&&!conflict&&<p role="alert">{error}</p>}
   </footer>
  </aside>
- {staff&&<Staff client={client} profile={profile} admin={staff==="admin"&&profile.role==="admin"} onClose={()=>setStaff(null)} onShiftEnded={()=>{setStaff(null);endShift()}}/>}
+ {staff==="products"&&profile.role==="admin"&&<Products client={client} onClose={()=>setStaff(null)}/>}
+ {staff&&staff!=="products"&&<Staff client={client} profile={profile} admin={staff==="admin"&&profile.role==="admin"} onClose={()=>setStaff(null)} onShiftEnded={()=>{setStaff(null);endShift()}}/>}
  </>;
 }

@@ -1,0 +1,37 @@
+.panel{position:fixed;inset:0;z-index:60;overflow:auto;overscroll-behavior:contain;background:#f7f7f7;color:#222;font-size:14px}
+.body{max-width:1070px;margin:auto;padding:0 14px max(32px,env(safe-area-inset-bottom))}
+.bar{display:flex;align-items:center;gap:6px;padding:10px 0;position:sticky;top:0;background:#f7f7f7;z-index:1}
+.bar button:last-child{margin-left:auto}
+.filters,.cards,.item,.form{display:grid;gap:10px;align-items:center}
+.filters{grid-template-columns:1fr minmax(110px,38%);margin-bottom:16px}
+.filters label,.name,.form label,.form,.form [role=alert]{grid-column:1/-1}
+.filters input{outline-offset:2px;background:white}
+.filters select{height:44px;text-overflow:ellipsis}
+.cards{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.card,.list{border:1px solid var(--line);border-radius:15px;background:#fff}
+.card{padding:14px;font-size:13px;overflow-wrap:anywhere}
+.card:first-child{grid-column:1/-1}
+.card strong{display:block;font-size:22px;letter-spacing:-.7px;margin:4px 0}
+.card summary{cursor:pointer;text-decoration:underline}
+.card details div{margin:7px 0}
+.panel small{display:block;color:#646464;font-size:12px;font-weight:400}
+.note{font-size:13px;line-height:1.5;color:#595959;margin:15px 2px}
+.item{grid-template-columns:repeat(3,minmax(0,1fr));padding:14px;gap:10px 6px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.item+.item{border-top:1px solid var(--line)}
+.item>button{grid-column:2/-1;text-align:left;background:#f6f6f6;justify-content:space-between;padding:8px 12px}
+.name strong{font-size:15px}
+.form{grid-template-columns:1fr 1fr}
+.form label{display:grid;gap:6px;font-size:13px}
+.form input{font-size:16px}
+.form .save,.form .save:hover:not(:disabled){background:#242424;color:white}
+@media(min-width:700px){
+ .filters,.cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .filters label,.card:first-child{grid-column:auto}
+ .body{padding-inline:24px}
+ .form{grid-template-columns:1fr auto auto}
+ .form label{grid-column:auto;display:flex;white-space:nowrap}
+}
+@media(min-width:860px){
+ .item{grid-template-columns:2fr .7fr .8fr 1.1fr 1fr 1.25fr;gap:12px}
+ .item>button,.name{grid-column:auto}
+}
