@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { Armchair, ChartNoAxesColumn, ChevronRight, CircleCheck, Coffee, Grid2X2, MapPin, Minus, Plus, ReceiptText, Search, Users, X, Menu, ShoppingBag, HardDrive } from "lucide-react";
 import FloorPlan, { tables as layout } from "./FloorPlan";
 import cached from "../menu.json";
+import Auth, {type Access} from "./Auth";
+import Staff from "./Staff";
+import {UserRound, Settings, LogOut} from "lucide-react";
 
 type Order = {people:number, items:Record<string,number>};
 type Visit = Order & {table:number, ended:number,total:number};
@@ -15,6 +18,10 @@ const clean = (s:string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u
 const pending = (p:Product) => p.price == null || ["cervezas-club-colombia-dorada","cervezas-aguila-light","cervezas-poker"].includes(p.id);
 
 export default function Page(){
+ return <Auth>{access=><Workspace key={access.profile.id} {...access}/>}</Auth>
+}
+function Workspace({client,profile,logout,endShift}:Access){
+ const [staff,setStaff]=useState<"admin"|"profile"|null>(null);
  const [menu,setMenu]=useState<Product[]>(cached);
  const [tables,setTables]=useState(layout);
  const categories = Array.from(new Set(menu.map(p=>p.category)));
@@ -116,7 +123,7 @@ export default function Page(){
  }
  const quantity=rows.reduce((sum,p)=>sum+draft.items[p.id],0);
  return <>
- <main inert={!!drawer}>
+ <main inert={!!drawer||!!staff}>
   <FloorPlan selected={drawer==="order"?active:null} occupied={occupied} heat={heat} onSelect={choose} focus={drawer==="order"} drawerWidth={width}/>
   <header>
    <div className="float">
@@ -138,6 +145,9 @@ export default function Page(){
   <nav>
    <button aria-pressed={!metric} onClick={()=>{setMetric(null);open(null)}}><Grid2X2/>Mesas</button>
    <button aria-pressed={!!metric} onClick={()=>{setMetric("visits");open(null)}}><ChartNoAxesColumn/>Mapa de calor</button>
+   <button onClick={()=>{open(null);setStaff("profile")}}><UserRound/>Mi perfil</button>
+   {profile.role==="admin"&&<button onClick={()=>{open(null);setStaff("admin")}}><Settings/>Administración</button>}
+   <button onClick={()=>{if(confirm("¿Cerrar sesión? Esto no termina tu turno. Para marcar la salida, ve a Mi perfil."))logout()}}><LogOut/>Cerrar sesión</button>
   </nav>
   <p><HardDrive/>Pedidos locales en este navegador</p>
  </aside>
@@ -168,5 +178,6 @@ export default function Page(){
    {error&&<p role="alert">{error}</p>}
   </footer>
  </aside>
+ {staff&&<Staff client={client} profile={profile} admin={staff==="admin"&&profile.role==="admin"} onClose={()=>setStaff(null)} onShiftEnded={()=>{setStaff(null);endShift()}}/>}
  </>;
 }

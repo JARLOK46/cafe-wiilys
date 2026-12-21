@@ -1,0 +1,45 @@
+.screen{position:fixed;inset:0;z-index:40;overflow:auto;overscroll-behavior:contain;background:#fafafa;color:#222;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.body{width:min(100%,840px);padding:12px 18px max(36px,env(safe-area-inset-bottom));margin:auto}
+.screen h1{font-size:clamp(26px,4vw,33px);line-height:1.2;margin:12px 0 5px}
+.screen h3{font-size:18px;margin:26px 0 12px}
+.screen small,.screen p{color:#666;line-height:1.45}
+.screen p{display:block;font-size:14px}
+.top,.entry,.actions,.shift>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.top{margin:0 -8px 18px}
+.screen [role=alert]{padding:12px;border:1px solid #888;border-radius:9px;color:#222;margin-bottom:12px}
+.shift,.rate,.metrics,.screen .employee{background:white;border:1px solid #e3e3e3;border-radius:16px;margin-top:18px;padding:18px}
+.metrics,.hours{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.metrics{margin-bottom:10px}
+.metrics>div+div{border-left:1px solid var(--line);padding-left:14px}
+.metrics span{font-size:13px;color:#555}
+.metrics strong{display:block;font-size:clamp(17px,3vw,25px);font-weight:600;letter-spacing:-.6px;margin:6px 0}
+.shift>div:first-child{justify-content:flex-start;margin-bottom:8px}
+.screen button.dark,.screen button.dark:hover:not(:disabled){background:#242424;color:#fff;padding:10px 15px;font-weight:600}
+.screen button.dark:hover:not(:disabled){background:#404040}
+.shift>button,.confirm{margin-top:16px}
+.confirm .actions{justify-content:flex-start;margin-top:8px}
+.rate .actions{margin:10px 0}
+.rate input{font-size:16px;border:1px solid #bbb;border-radius:10px;height:44px;padding:10px}
+.rate span:not(:empty){display:block;margin-top:10px;font-weight:600}
+.entry{padding:15px 1px;border-bottom:1px solid var(--line);font-size:14px}
+.entry>div:last-child{text-align:right}
+.history .actions{margin-top:12px}
+.search{margin:24px 0 14px;height:48px;padding:12px}
+.search:focus-within{outline:2px solid #222}
+.search input{outline:0}
+.screen .employee{width:100%;margin:10px 0;text-align:left;display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,1.6fr) 20px;gap:12px}
+.hours{font-size:14px;font-weight:600}
+.hours small{margin:0 0 4px}
+@media(max-width:650px){
+ .body{padding-inline:13px}
+ .metrics{padding:14px 10px;gap:5px}
+ .metrics>div+div{padding-left:7px}
+ .metrics strong{font-size:clamp(13px,3.7vw,18px);letter-spacing:-.4px}
+ .metrics span,.metrics small,.hours small{font-size:12px}
+ .screen .employee{grid-template-columns:minmax(0,1fr) 20px;padding:14px}
+ .employee svg{grid-area:1/2}
+ .hours{grid-column:1/-1;gap:6px;font-size:13px}
+ .entry{font-size:13px}
+ .entry small{font-size:12px}
+ .confirm .actions{flex-wrap:wrap}
+}
