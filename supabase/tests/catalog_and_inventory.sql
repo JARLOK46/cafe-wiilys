@@ -44,7 +44,7 @@ begin
   o:=public.update_order(n,v+2,'save',1,jsonb_build_object(p.id,1),1000);
   assert (select stock=15 from public.ingredients where id=j.id);
   assert (select stock=89.5 from public.ingredients where id=i.id);
-  o:=public.update_order(n,v+3,'cancel');
+  o:=public.cancel_order(n,v+3,'Corrección');
   assert (select stock=100 from public.ingredients where id=i.id);
   begin
     perform public.update_order(n,v+4,'save',1,jsonb_build_object(p.id,1),1000);

@@ -74,14 +74,14 @@ begin
   o := public.update_order(n,v+6,'save',2,i);
   assert o.version=v+7 and o.opened_at is not null and o.ordered_at is not null;
   begin
-    perform public.update_order(n,v+6,'cancel');
+    perform public.cancel_order(n,v+6,'Corrección');
     assert false;
   exception when serialization_failure then null; end;
-  o := public.update_order(n,v+7,'cancel');
+  o := public.cancel_order(n,v+7,'Corrección');
   assert o.version=v+8 and o.opened_at is null and o.items='{}' and o.total=0 and o.unit_prices is null;
   assert not exists(select from public.visits where table_id=n and version=v+8);
   begin
-    perform public.update_order(n,v+8,'cancel');
+    perform public.cancel_order(n,v+8,'Corrección');
     assert false;
   exception when raise_exception then null; end;
 end $$;

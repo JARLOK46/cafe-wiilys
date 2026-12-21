@@ -6,7 +6,7 @@ import Auth, {type Access} from "./Auth";
 import Staff from "./Staff";
 import Products from "./Products";
 import CashRegister from "./CashRegister";
-import {Banknote, Landmark, Wallet} from "lucide-react";
+import {Banknote, Landmark, Wallet, CircleX} from "lucide-react";
 import {UserRound, Settings, LogOut, Package, Check, Clock3, Boxes} from "lucide-react";
 
 import {type Order,hasItems,useOrders,useCashSession,serviceFor,duration,occupiedTime} from "./orderService";
@@ -58,7 +58,10 @@ function Workspace({client,profile,logout,endShift}:Access){
   }).catch(()=>{if(!controller.signal.aborted)setCatalogState("failed")});
  },[]);
  useEffect(()=>()=>request.current?.abort(),[]);
- const {book,visits,ready,online,heatError,load,commit,pay}=useOrders(client,refreshCatalog);
+ const {book,visits,ready,online,heatError,load,commit,pay,cancel}=useOrders(client,refreshCatalog);
+ const [cancelVersion,setCancelVersion]=useState<number|null>(null);
+ const [reason,setReason]=useState("");
+ const cancelling=useRef(false);
  const [checkout,setCheckout]=useState<{version:number;total:number}|null>(null);
  const [payment,setPayment]=useState<{session:string;method:"cash"|"transfer"}|null>(null);
  const paying=useRef(false);
@@ -93,7 +96,7 @@ function Workspace({client,profile,logout,endShift}:Access){
   function keydown(event:KeyboardEvent){
    if(event.key==="Escape"&&!saving)open(null);
    if(event.key==="Tab"&&element){
-    const controls=element.querySelectorAll<HTMLElement>("button:not(:disabled),input,select");
+    const controls=element.querySelectorAll<HTMLElement>("button:not(:disabled),input,select,textarea:not(:disabled)");
     const first=controls[0],last=controls[controls.length-1];
     if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
     else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}
@@ -145,7 +148,7 @@ function Workspace({client,profile,logout,endShift}:Access){
  function choose(id:number){
   trigger.current=document.activeElement;
   if(saving)return;
-  setCheckout(null);setPayment(null);
+  setCheckout(null);setPayment(null);setCancelVersion(null);setReason("");
   fail(""); select(id);find("");filter("");showReview(false);open("order");
  }
  function change(id:string,by:number){
@@ -158,11 +161,21 @@ function Workspace({client,profile,logout,endShift}:Access){
   setDrafts(prev=>{const next={...prev};delete next[active];return next});
   fail("");
  }
- const canCancel=!!order&&!hasItems(draft)&&!order.deliveredAt&&!Object.values(order.deliveredItems??{}).some(n=>n>0);
- async function save(action:"save"|"deliver"|"cancel"){
+ const hasDelivery=!!order?.deliveredAt||Object.values(order?.deliveredItems??{}).some(n=>n>0);
+ const canCancel=!!order&&(profile.role==="admin"||!hasDelivery);
+ const changedBeforeCancel=cancelVersion!==book.versions[active]||conflict||!order;
+ async function confirmCancellation(){
+  if(!ready||saving||cancelling.current||!canCancel||changedBeforeCancel||cancelVersion===null||!reason.trim())return;
+  cancelling.current=true;setSaving(true);fail("");
+  try{
+   await cancel(active,cancelVersion,reason);
+   clearDraft();setCancelVersion(null);setReason("");open(null);
+  }catch(e){fail(e instanceof Error?e.message:"No se pudo confirmar la cancelación.")}
+  finally{cancelling.current=false;setSaving(false)}
+ }
+ async function save(action:"save"|"deliver"){
   if(!ready||saving||conflict)return;
   if(action==="save"&&!canSave)return;
-  if(action==="cancel"&&(!canCancel||!confirm("¿Cancelar el pedido y liberar la mesa sin registrar una venta ni una visita?")))return;
   if(action==="deliver"&&(dirty||!hasItems(order)||order?.deliveredAt))return;
   setSaving(true);fail("");
   try{
@@ -234,7 +247,19 @@ function Workspace({client,profile,logout,endShift}:Access){
  <aside ref={panel} inert={drawer!=="order"||!!staff} role="dialog" aria-modal="true" aria-label="Mesa seleccionada" aria-busy={saving} className={"order"+(drawer==="order"?" visible":"")}>
   <div className="row"><h2>Mesa</h2><span className="pill">{!hasItems(order)?"Libre":order?.deliveredAt?"Entregada":"En espera"}</span><button disabled={saving} aria-label="Cerrar panel" onClick={()=>open(null)}><X/></button></div>
   <p><MapPin/>{table.zone}<Armchair/>{table.seats} puestos</p>
-  {checkout?<section className="checkout">
+  {cancelVersion!==null?<section className="checkout cancellation">
+   <h3>Cancelar pedido</h3>
+   {changedBeforeCancel?<p role="alert">La mesa cambió. Vuelve a revisar el pedido antes de cancelar.</p>:<>
+    <div className="charge"><span>Total del pedido guardado</span><b>{money(order.total??0)}</b></div>
+    <p>Se cancelará todo el pedido y se liberará la mesa sin registrar una venta ni una visita.</p>
+    <p>{order.deliveredAt?"No se repondrá el inventario de los productos entregados.":"Solo se repondrá el inventario de los productos pendientes de entrega."}</p>
+    {dirty&&<p>También se descartarán tus cambios sin guardar.</p>}
+    <label>Motivo de cancelación<textarea required rows={3} maxLength={500} value={reason} disabled={saving} onChange={e=>setReason(e.target.value)}/></label>
+    <button className="primary" disabled={!reason.trim()||!canCancel||saving||!ready} onClick={confirmCancellation}>{saving?"Cancelando…":"Confirmar cancelación"}</button>
+    {error&&<p role="alert">{error}</p>}
+   </>}
+   <button className="close" disabled={saving} onClick={()=>{setCancelVersion(null);setReason("");fail("");showReview(true)}}>Volver al pedido</button>
+  </section>:checkout?<section className="checkout">
    <h3>Cobrar cuenta</h3>
    {stale?<p role="alert">La mesa cambió. Vuelve a revisar el pedido antes de cobrar.</p>:<>
     <div className="charge"><span>Total a cobrar</span><b>{money(checkout.total)}</b></div>
@@ -279,11 +304,12 @@ function Workspace({client,profile,logout,endShift}:Access){
    {unavailable&&dirty&&<p role="alert">Retira del pedido los productos sin precio.</p>}
    <div className="row total" aria-live="polite">Subtotal<b>{dirty&&unavailable?"—":money(total)}</b></div>
    {conflict?<><p role="alert">La mesa cambió en otro dispositivo. Tu borrador no se guardó.</p>
-   <button className="primary" onClick={()=>{if(confirm("¿Descartar este borrador y recargar la mesa?")){clearDraft();void load()}}}>Recargar mesa</button></>:canCancel?<><button className="primary" disabled={!ready||saving} onClick={()=>save("cancel")}>Liberar mesa</button>
-    {dirty&&<button className="close" disabled={saving} onClick={clearDraft}>Deshacer cambios</button>}</>:order&&!dirty&&hasItems(order)&&!order.deliveredAt?
+   <button className="primary" onClick={()=>{if(confirm("¿Descartar este borrador y recargar la mesa?")){clearDraft();void load()}}}>Recargar mesa</button></>:order&&!hasItems(draft)?
+    dirty&&<button className="close" disabled={saving} onClick={clearDraft}>Deshacer cambios</button>:order&&!dirty&&hasItems(order)&&!order.deliveredAt?
     <button className="primary" disabled={!ready||saving} onClick={()=>save("deliver")}><CircleCheck/>Marcar como entregado</button>:
     (!order||dirty)&&<button className="primary" disabled={!ready||saving||!canSave} onClick={()=>save("save")}>{hasItems(order)?"Guardar cambios":"Guardar pedido"}{order?<CircleCheck/>:<ChevronRight/>}</button>}
    {!dirty&&!conflict&&order?.deliveredAt&&<button disabled={!ready||saving||order.total==null} className="primary" onClick={()=>{fail("");setPayment(null);setCheckout({version:book.versions[active],total:order.total!})}}><ReceiptText/>Cobrar cuenta</button>}
+   {canCancel&&!conflict&&<button className="close" disabled={!ready||saving} onClick={()=>{fail("");setReason("");setCancelVersion(book.versions[active]);panel.current?.scrollTo(0,0)}}><CircleX/>Cancelar pedido</button>}
    {!ready&&<button onClick={()=>load()}>Reintentar conexión</button>}
    {error&&!conflict&&<p role="alert">{error}</p>}
   </footer>

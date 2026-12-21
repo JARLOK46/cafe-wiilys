@@ -57,3 +57,9 @@
  .row{gap:7px}
  .row>svg:first-child{display:none}
 }
+.next{border:1px solid #ddd;background:#eee;border-radius:15px;padding:16px;margin-top:14px}
+.next small{max-width:390px}
+@media(min-width:610px){
+ .next{display:flex;align-items:center;gap:16px}
+ .next button.primary{flex:none;margin-top:0}
+}

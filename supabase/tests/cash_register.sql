@@ -36,9 +36,9 @@ begin
   begin
     perform public.open_cash(100); assert false;
   exception when raise_exception then null; end;
-  begin
-    perform public.close_cash(s.id,500,0); assert false;
-  exception when raise_exception then assert sqlerrm like '%ocupadas'; end;
+  s:=public.close_cash(s.id,500,0);
+  assert s.closed_at is not null and s.difference=0;
+  s:=public.open_cash(500);
   begin
     perform public.pay_order(n,v+1,s.id,'cash',2000); assert false;
   exception when raise_exception then assert sqlerrm like 'Entrega%'; end;

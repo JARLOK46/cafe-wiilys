@@ -2,7 +2,7 @@
 
 import {useEffect, useRef, useState, type ReactNode} from "react";
 import type {SupabaseClient} from "@supabase/supabase-js";
-import {ArrowLeft, ArrowRight, ArrowRightLeft, Banknote, Check, ChevronRight, CircleAlert, History, LockKeyhole, ReceiptText, RefreshCw, Wallet} from "lucide-react";
+import {ArrowLeft, ArrowRight, ArrowRightLeft, Banknote, Check, ChevronRight, CircleAlert, History, ReceiptText, RefreshCw, Wallet} from "lucide-react";
 import s from "./cash.module.css";
 
 type Props={client:SupabaseClient;admin:boolean;onClose:()=>void;onChange?:()=>void};
@@ -14,8 +14,9 @@ type Session={
 type Payment={id:string;paid_by:string;payment_method:"cash"|"transfer";total:number;closed_at:string};
 type Snapshot={session:Session|null;tables:number};
 const columns="id,opening_cash,cash_total,transfer_total,expected_cash,payment_count,opened_by,opened_at,closed_by,closed_at,counted_cash,difference,note";
-const stamp=new Intl.DateTimeFormat("es-CO",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:"America/Bogota"});
+const stamp=new Intl.DateTimeFormat("es-CO",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23",timeZone:"America/Bogota"});
 const format=(iso:string)=>stamp.format(new Date(iso));
+const reference=(session:Session)=>session.id.slice(0,8).toUpperCase();
 const cop=(n:number)=>"$"+Number(n).toLocaleString("es-CO");
 const balance=(n:number)=>n===0?"Sin diferencia":(n>0?"Sobrante: ":"Faltante: ")+cop(Math.abs(n));
 const max=999999999999;
@@ -86,12 +87,11 @@ function Records({client,session,open,revision}:{client:SupabaseClient;session?:
               {row.payment_method==="cash"?<Banknote/>:<ArrowRightLeft/>}
               <div><strong>{row.payment_method==="cash"?"Efectivo":"Transferencia"}</strong>
                 <small>{format(row.closed_at)} · {row.paid_by}</small>
-
               </div><strong>{cop(row.total)}</strong>
             </div>):
             (result.rows as Session[]).map(row=>
               <button className={s.row} key={row.id} onClick={()=>open(row)}>
-                <div><strong>{format(row.closed_at!)}</strong><small>{row.closed_by} · {countLabel(row.payment_count)}</small></div>
+                <div><strong>{format(row.closed_at!)}</strong><small>Caja {reference(row)} · {row.closed_by}</small><small>{countLabel(row.payment_count)}</small></div>
                 <span>{cop(Number(row.cash_total)+Number(row.transfer_total))}<small>{balance(row.difference!)}</small></span>
                 <ChevronRight/>
               </button>)}
@@ -131,11 +131,12 @@ export default function CashRegister({client,admin,onClose,onChange}:Props){
   const [saving,setSaving]=useState(false);
   const lock=useRef(false);
   const screen=useRef<HTMLDivElement>(null);
+  const opening=useRef<HTMLInputElement>(null);
   const session=snapshot?.session;
   const tables=snapshot?.tables??0;
   const valid=/^\d{1,12}$/.test(amount)&&Number(amount)<=max;
   const difference=Number(amount)-Number(session?.expected_cash??0);
-  const blocked=!!session&&tables>0;
+  const pending=tables===1?"Hay una mesa ocupada.":"Hay "+tables+" mesas ocupadas.";
   function reset(){
     setNote("");setAmount("");setClosing(false);setReview(null);
   }
@@ -178,15 +179,13 @@ export default function CashRegister({client,admin,onClose,onChange}:Props){
     const current=version(snapshot.session);
     if(last.current!==null&&last.current!==current&&(closing||amount||review)){
       reset();setNotice("La caja cambió en otro dispositivo. Revisa los saldos antes de continuar.");
-    }else if(blocked&&review){
-      setReview(null);setNotice("Hay mesas ocupadas. Termina los pedidos antes del cierre.");
     }
     last.current=current;
-  },[snapshot,closing,amount,review,saving,blocked]);
+  },[snapshot,closing,amount,review,saving]);
   useEffect(()=>{screen.current?.scrollTo(0,0)},[history,receipt,closing]);
 
   async function commit(){
-    if(lock.current||!valid||offline||blocked||review!==version(session))return;
+    if(lock.current||!valid||offline||review!==version(session))return;
     lock.current=true;setSaving(true);setNotice("");
     try{
       const {data,error}=session?
@@ -199,7 +198,7 @@ export default function CashRegister({client,admin,onClose,onChange}:Props){
       const row:Session=Array.isArray(data)?data[0]:data;
       if(!row?.id||!!row.closed_at!==!!session)throw Error();
       last.current=version(session?null:row);
-      setSnapshot({session:session?null:row,tables:0});
+      setSnapshot({session:session?null:row,tables});
       if(session)setReceipt(row);
       reset();onChange?.();
     }catch{setNotice("No se pudo confirmar el resultado. Actualiza la caja antes de repetir la operación.")}
@@ -215,6 +214,14 @@ export default function CashRegister({client,admin,onClose,onChange}:Props){
     if(closing){reset();setNotice("");return}
     onClose();
   }
+  function nextSession(){
+    if(history||saving)return;
+    reset();
+    setNotice("");
+    setReceipt(null);
+    reload(n=>n+1);
+    requestAnimationFrame(()=>opening.current?.focus());
+  }
 
   const mode=receipt?"Comprobante":history?"Historial":closing?"Cierre de caja":"Caja";
   return <div className={s.screen} ref={screen} role="region" aria-label="Caja">
@@ -227,22 +234,31 @@ export default function CashRegister({client,admin,onClose,onChange}:Props){
       <small>Pesos colombianos · Hora de Bogotá</small>
       {receipt?<>
         <Receipt session={receipt}/>
-        <button className={s.primary} onClick={back}>{history?"Volver al historial":"Volver a caja"}</button>
+        {history?<button className={s.primary} onClick={back}>Volver al historial</button>:
+          <div className={s.next}>
+            <div><strong>{session?"Otra caja está abierta":"Caja cerrada"}</strong>
+              <small>{session?"La nueva sesión ya está disponible.":"Puedes abrir una nueva caja con su propia base y sus ventas en cero."}</small>
+              {tables>0&&<small>{pending} Los pedidos se mantienen activos.</small>}
+            </div>
+            <button className={s.primary} disabled={saving} onClick={nextSession}>
+              {session?"Ver caja actual":offline?"Actualizar estado":"Abrir nueva caja"}<ArrowRight/>
+            </button>
+          </div>}
         {admin&&<Records client={client} session={receipt} open={setReceipt} revision={revision}/>}
       </>:history&&admin?<Records client={client} open={setReceipt} revision={revision}/>:<>
         {(offline||notice)&&<div role="alert"><CircleAlert/>{offline?"No se pudo sincronizar la caja. Actualiza para continuar.":notice}</div>}
         {!snapshot?!offline&&<p>Cargando caja…</p>:<>
           {session&&<>
-            <div className={s.person}><strong>Caja abierta · {session.opened_by}</strong><small>{format(session.opened_at)}</small></div>
+            <div className={s.person}><strong>Caja {reference(session)} · {session.opened_by}</strong><small>Abierta · {format(session.opened_at)}</small></div>
             <Summary session={session}/>
           </>}
-          {blocked&&<div role="status"><LockKeyhole/>{tables===1?"Hay una mesa ocupada.":"Hay "+tables+" mesas ocupadas."} Cierra o cancela los pedidos antes de cerrar la caja.</div>}
-          {session&&!closing?<button className={s.primary} disabled={blocked||offline} onClick={()=>{setClosing(true);setNotice("")}}>Cerrar caja</button>:
-          <form className={s.entry} onSubmit={e=>{e.preventDefault();if(valid&&!offline&&!blocked)setReview(version(session))}}>
+          {tables>0&&<div role="status"><CircleAlert/>{pending} {session?"Puedes cerrar la caja sin cancelar los pedidos. Se cobrarán en la próxima caja.":"Los pedidos siguen activos. Abre una caja para cobrarlos."}</div>}
+          {session&&!closing?<button className={s.primary} disabled={offline} onClick={()=>{setClosing(true);setNotice("")}}>Cerrar caja</button>:
+          <form className={s.entry} onSubmit={e=>{e.preventDefault();if(valid&&!offline)setReview(version(session))}}>
             {!session&&<><div className={s.title}><Wallet/><h2>Abrir caja</h2></div>
-              <p>Cuenta el efectivo disponible antes de comenzar. La caja es compartida por todo el equipo.</p></>}
+              <p>Cuenta el efectivo disponible. Esta apertura inicia un registro nuevo para todo el equipo, sin arrastrar los cobros del cierre anterior.</p></>}
             <label>{session?"Efectivo contado (COP)":"Base inicial (COP)"}
-              <input type="text" inputMode="numeric" autoComplete="off" required maxLength={12} pattern="[0-9]{1,12}" value={amount} placeholder="0"
+              <input ref={session?undefined:opening} type="text" inputMode="numeric" autoComplete="off" required maxLength={12} pattern="[0-9]{1,12}" value={amount} placeholder="0"
                 onChange={e=>setAmount(e.target.value)}/>
             </label>
             {amount&&<small>{valid?cop(Number(amount)):"Escribe un valor entero sin puntos ni comas."}</small>}
@@ -250,13 +266,14 @@ export default function CashRegister({client,admin,onClose,onChange}:Props){
               {valid&&<div className={s.result}><strong>{balance(difference)}</strong></div>}
               <label>Nota de cierre (opcional)<textarea maxLength={500} rows={3} value={note} onChange={e=>setNote(e.target.value)}/></label>
             </>}
-            <button className={s.primary} disabled={!valid||saving||blocked||offline}>{session?"Revisar cierre":"Abrir caja"}</button>
+            <button className={s.primary} disabled={!valid||saving||offline}>{session?"Revisar cierre":"Abrir caja"}</button>
           </form>}
           {session&&!closing&&<Records key={session.id} session={session} client={client} revision={revision} open={setReceipt}/>}
           {review!==null&&<Confirmation accept={commit} cancel={()=>setReview(null)} saving={saving}>
             <h2 id="confirm-title">{session?"¿Cerrar la caja?":"¿Abrir la caja?"}</h2>
             {session?<><p>Efectivo esperado: {cop(session.expected_cash)}</p>
               <p>Efectivo contado: {cop(Number(amount))}</p><strong>{balance(difference)}</strong>
+              {tables>0&&<div role="status"><CircleAlert/>{pending} Los pedidos se conservan para la próxima caja y no se suman a este cierre.</div>}
               <small>El cierre es definitivo para todo el equipo.</small></>:
               <p>La caja compartida comenzará con {cop(Number(amount))} de base.</p>}
           </Confirmation>}
