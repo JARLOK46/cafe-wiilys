@@ -43,6 +43,11 @@ create table private.push_queue (
 );
 create index pending_push on private.push_queue(retry_at) where attempts<4;
 create index device_queue on private.push_queue(device_id);
+alter table private.push_config enable row level security;
+alter table private.alerts enable row level security;
+alter table private.push_devices enable row level security;
+alter table private.push_batches enable row level security;
+alter table private.push_queue enable row level security;
 revoke all on private.push_config,private.alerts,private.push_devices,private.push_batches,private.push_queue from public,anon,authenticated;
 
 create view private.alert_staff as
