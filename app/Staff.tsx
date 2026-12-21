@@ -31,7 +31,8 @@ async function readData(client:SupabaseClient, user:string|null, signal:AbortSig
     for (;;) {
       let query = client.from(table).select(fields, {count:"exact"}).order("id").limit(500);
       if (user) query = query.eq(table==="profiles" ? "id" : "user_id", user);
-      if (table==="shifts") query = query.or("ended_at.is.null,ended_at.gt."+since);
+      // Solo Mi perfil necesita todas las jornadas para el acumulado.
+      if (table==="shifts" && !user) query = query.or("ended_at.is.null,ended_at.gt."+since);
       if (all.length) query = query.gt("id", all[all.length-1].id);
       const {data,error,count} = await query.abortSignal(signal);
       if (error || !data) throw error;
@@ -53,6 +54,30 @@ function Metrics({shifts,now}:{shifts:Shift[];now:number}) {
       return <div key={i}><span>{labels[i]}</span><strong>{duration(ms)}</strong><small>{money.format(Math.round(pay))}</small></div>;
     })}
   </div>;
+}
+
+function Earnings({shifts,now}:{shifts:Shift[];now:number}) {
+  const lifetime = total(shifts,now);
+  return <section className={s.earnings} aria-label="Ganancias estimadas">
+    <div className={s.balance}>
+      <h2>Ganancias estimadas · COP</h2>
+      <strong>{money.format(Math.round(lifetime.pay))}</strong>
+      <span>Acumulado histórico · {duration(lifetime.ms)}</span>
+    </div>
+    {periods(now).map((since,i)=>{
+      const {ms,pay}=total(shifts,now,since);
+      return <div key={i} className={s.period}>
+        <span>{labels[i]}<small>{duration(ms)}</small></span>
+        <strong>{money.format(Math.round(pay))}</strong>
+      </div>;
+    })}
+    <div className={s.notes}>
+      {!shifts.length ? <p>No tienes turnos registrados.</p> :
+        shifts.some(row=>Number(row.hourly_rate)===0) &&
+        <p>Hay turnos con tarifa de $0. Sus horas cuentan, pero no suman dinero. Consulta con administración.</p>}
+      <small>Incluye el turno en curso y usa la tarifa de cada turno. No descuenta pagos recibidos.</small>
+    </div>
+  </section>;
 }
 
 function History({client,id,now,revision}:{client:SupabaseClient;id:string;now:number;revision:number}) {
@@ -168,6 +193,11 @@ export default function Staff({client,profile,admin,onClose,onShiftEnded}:Props)
   const person = data?.people.find(p=>p.id===(team?selected:owner));
   const shifts = person ? grouped.get(person.id) ?? [] : data?.shifts ?? [];
   const current = shifts.find(shift=>!shift.ended_at);
+  useEffect(()=>{
+    if(team || !current) return;
+    const tick = window.setInterval(()=>setNow(Date.now()),1000);
+    return ()=>window.clearInterval(tick);
+  },[team,current]);
   const filtered = data?.people.filter(p=>plain(p.full_name+" "+p.email).includes(plain(query.trim()))) ?? [];
   async function end(){
     setEnding(true);
@@ -189,11 +219,12 @@ export default function Staff({client,profile,admin,onClose,onShiftEnded}:Props)
         <h1>{person ? person.full_name : team ? "Equipo" : "Mi perfil"}</h1>
         {person && <p>{person.email}</p>}
         {!person && team && <p>{data.people.length} perfiles · {data.shifts.filter(x=>!x.ended_at).length} en turno</p>}
-        <Metrics shifts={shifts} now={now}/>
-        <small>Horas y pago estimado en COP · Semana desde el lunes · Hora de Bogotá</small>
+        {team ? <Metrics shifts={shifts} now={now}/> : <Earnings shifts={shifts} now={now}/>}
+        <small>{team && "Horas y pago estimado en COP · "}Semana desde el lunes · Hora de Bogotá</small>
         {person ? <>
           <section className={s.shift}>
             <div><Clock3/><strong>{current ? "En turno" : "Sin turno activo"}</strong></div>
+            {!team && current && <div className={s.live}>Ganado en este turno <strong>{money.format(Math.round(total([current],now).pay))}</strong></div>}
             {current && <small>Entrada: {when(current.started_at)} · {duration(total([current],now).ms)}</small>}
             <small>{money.format(current?.hourly_rate ?? person.hourly_rate)} por hora{current?" en este turno":""}</small>
             {!team && current && (confirming ?

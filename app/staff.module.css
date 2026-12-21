@@ -10,6 +10,20 @@
 .shift,.rate,.metrics,.screen .employee{background:white;border:1px solid #e3e3e3;border-radius:16px;margin-top:18px;padding:18px}
 .metrics,.hours{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .metrics{margin-bottom:10px}
+.earnings{margin:18px 0 10px;border-radius:18px;overflow:hidden;background:white;border:1px solid var(--line)}
+.balance{background:#242424;color:#fff;padding:20px}
+.balance h2{margin:0;font-size:15px;font-weight:500}
+.balance strong{display:block;font-size:clamp(27px,7vw,40px);letter-spacing:-1px;margin:6px 0}
+.balance span{color:#eee;font-size:14px}
+.period,.live{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.period{margin:0 18px;padding:12px 0;border-bottom:1px solid var(--line)}
+.period span{font-weight:600}
+.period small{display:block;font-weight:400}
+.period strong,.live strong{font-size:18px;letter-spacing:-.4px}
+.live{margin:12px 0}
+.notes{padding:14px 18px}
+.notes p{font-weight:600;color:#333;margin:0 0 8px}
+.shift small{display:block}
 .metrics>div+div{border-left:1px solid var(--line);padding-left:14px}
 .metrics span{font-size:13px;color:#555}
 .metrics strong{display:block;font-size:clamp(17px,3vw,25px);font-weight:600;letter-spacing:-.6px;margin:6px 0}
