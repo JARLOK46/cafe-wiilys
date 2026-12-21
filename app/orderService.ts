@@ -124,7 +124,7 @@ export function useOrders(client:SupabaseClient){
     const timer=setInterval(()=>{if(!document.hidden){void load();void loadHeat()}},online?45000:7000);
     return ()=>clearInterval(timer);
   },[online,load,loadHeat]);
-  async function commit(table:number,version:number,action:"close"|"deliver"|"save",draft:Order){
+  async function commit(table:number,version:number,action:"close"|"deliver"|"save"|"cancel",draft:Order){
     const {data,error}=await client.rpc("update_order",{
       p_table_id:table,p_version:version,p_action:action,
       ...(action==="save"?{p_guests:draft.people,p_items:draft.items}:{})

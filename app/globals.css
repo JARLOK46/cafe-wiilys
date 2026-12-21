@@ -22,7 +22,6 @@ header{position:absolute;inset:10px 14px auto;justify-content:space-between;poin
 .legend svg,p svg.lucide{width:15px;height:15px}
 .table-key i{display:grid;place-items:center;width:17px;height:17px;border:1.5px solid #444;border-radius:5px;background:#fff}
 .table-key i svg{width:12px;height:12px;stroke-width:2.6}
-.table-key .seated{background:#d8d8d8;color:#303030;border-color:#d8d8d8}
 .table-key .waiting{background:#232323;color:white;border-color:#232323}
 .table-key .served{background:#626262;color:white;border-color:#626262}
 .legend button span,.legend .periodic span{padding:0}

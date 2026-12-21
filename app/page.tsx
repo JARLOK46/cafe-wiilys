@@ -112,10 +112,11 @@ function Workspace({client,profile,logout,endShift}:Access){
  const table = tables.find(t=>t.id===active)!;
  const order = book.orders[active];
  const legacyCount=Object.keys(legacy).length;
- const service=Object.fromEntries(Object.entries(book.orders).map(([id,o])=>[id,serviceFor(o)]));
- const occupied = Object.keys(book.orders).map(Number);
- const seated = Object.values(book.orders).reduce((count,o)=>count+o.people,0);
- const times=metric==="time"?occupiedTime(visits,book.orders,now):{};
+ const registered=Object.fromEntries(Object.entries(book.orders).filter(([,o])=>hasItems(o)));
+ const service=Object.fromEntries(Object.entries(registered).map(([id,o])=>[id,serviceFor(o)]));
+ const occupied = Object.keys(registered).map(Number);
+ const seated = Object.values(registered).reduce((count,o)=>count+o.people,0);
+ const times=metric==="time"?occupiedTime(visits,registered,now):{};
  const counts = tables.map(t=>({...t,value:metric==="time"?(times[t.id]??0):visits.reduce((n,v)=>n+(v.table_id===t.id?(metric==="people"?v.guests:1):0),0)})).sort((a,b)=>b.value-a.value);
  const heatLabels=Object.fromEntries(counts.map(t=>[t.id,metric==="time"?duration(t.value):String(t.value)]));
  const leaders=counts.filter(t=>t.value>0&&t.value===counts[0].value);
@@ -139,12 +140,16 @@ function Workspace({client,profile,logout,endShift}:Access){
   setDrafts(prev=>{const next={...prev};delete next[active];return next});
   fail("");
  }
- async function save(close=false,deliver=false){
-  if(!ready||saving||conflict||((deliver||close)&&dirty))return;
-  if(close&&!confirm("¿Cerrar la cuenta de esta mesa por "+money(total)+" y liberar la mesa?"))return;
+ const canCancel=!!order&&!hasItems(draft)&&!order.deliveredAt&&!Object.values(order.deliveredItems??{}).some(n=>n>0);
+ async function save(action:"save"|"deliver"|"close"|"cancel"){
+  if(!ready||saving||conflict)return;
+  if(action==="save"&&!hasItems(draft))return;
+  if(action==="cancel"&&(!canCancel||!confirm("¿Cancelar el pedido y liberar la mesa sin registrar una venta ni una visita?")))return;
+  if(action==="deliver"&&(dirty||!hasItems(order)||order?.deliveredAt))return;
+  if(action==="close"&&(dirty||!order?.deliveredAt||!confirm("¿Cerrar la cuenta de esta mesa por "+money(total)+" y liberar la mesa?")))return;
   setSaving(true);fail("");
   try{
-   await commit(active,book.versions[active],close?"close":deliver?"deliver":"save",draft);
+   await commit(active,book.versions[active],action,draft);
    clearDraft();open(null);
   }catch(e){fail(e instanceof Error?e.message:"No se pudo guardar.")}
   finally{setSaving(false)}
@@ -164,8 +169,7 @@ function Workspace({client,profile,logout,endShift}:Access){
   <div className={metric?"float legend":"float legend table-key"}>
    {metric?<><span>Menor</span><div className="gradient"/><span>{leaders.length?(leaders.length>1?"Empate · ":"Máx. ")+heatLabels[leaders[0].id]:"Sin datos"}</span></>:<>
     <span><i/>Libre</span>
-    <span title="Ocupada sin pedido"><i className="seated"><UserRound/></i>Abierta</span>
-    <span title="Pedido pendiente"><i className="waiting"><Clock3/></i>Espera</span>
+    <span title="Pedido pendiente"><i className="waiting"><Clock3/></i>En espera</span>
     <span title="Pedido entregado"><i className="served"><Check/></i>Entregada</span></>}
    {!ready?<button onClick={()=>load()} aria-label="Sin sincronizar. Reintentar" title="Sin sincronizar. Reintentar"><RefreshCw/><span>Sin sincronizar</span></button>:!online?<span className="periodic" title="Actualización periódica">{!metric&&<RefreshCw aria-label="Actualización periódica"/>}<span>Periódico</span></span>:null}
   </div>
@@ -197,9 +201,9 @@ function Workspace({client,profile,logout,endShift}:Access){
   </section>}
  </aside>
  <aside ref={panel} inert={drawer!=="order"} role="dialog" aria-modal="true" aria-label="Mesa seleccionada" aria-busy={saving} className={"order"+(drawer==="order"?" visible":"")}>
-  <div className="row"><h2>Mesa</h2><span className="pill">{order?"Ocupada":"Libre"}</span><button disabled={saving} aria-label="Cerrar panel" onClick={()=>open(null)}><X/></button></div>
+  <div className="row"><h2>Mesa</h2><span className="pill">{!hasItems(order)?"Libre":order?.deliveredAt?"Entregada":"En espera"}</span><button disabled={saving} aria-label="Cerrar panel" onClick={()=>open(null)}><X/></button></div>
   <p><MapPin/>{table.zone}<Armchair/>{table.seats} puestos</p>
-  {drawer==="order"&&order&&<ServiceStatus order={order}/>}
+  {drawer==="order"&&order&&(hasItems(order)?<ServiceStatus order={order}/>:<p>Registro anterior sin productos · {order.people} personas. Agrega productos o libera la mesa.</p>)}
   {metric&&<strong>{metric==="time"?"Tiempo acumulado":metric==="people"?"Comensales":"Visitas"}: {heatLabels[active]}</strong>}
   <div className="row guests"><strong>Comensales</strong><div className="step">
    <button aria-label="Menos personas" disabled={saving||draft.people<=1} onClick={()=>edit({...draft,people:draft.people-1})}><Minus/></button>{draft.people}
@@ -220,10 +224,11 @@ function Workspace({client,profile,logout,endShift}:Access){
   <footer>
    <div className="row total" aria-live="polite">Subtotal<b>{money(total)}</b></div>
    {conflict?<><p role="alert">La mesa cambió en otro dispositivo. Tu borrador no se guardó.</p>
-   <button className="primary" onClick={()=>{if(confirm("¿Descartar este borrador y recargar la mesa?")){clearDraft();void load()}}}>Recargar mesa</button></>:order&&!dirty&&hasItems(order)&&!order.deliveredAt?
-    <button className="primary" disabled={!ready||saving} onClick={()=>save(false,true)}><CircleCheck/>Marcar como entregado</button>:
-    (!order||dirty)&&<button className="primary" disabled={!ready||saving} onClick={()=>save()}>{order?"Guardar cambios":"Abrir mesa"}{order?<CircleCheck/>:<ChevronRight/>}</button>}
-   {order&&!dirty&&!conflict&&(!hasItems(order)||order.deliveredAt)&&<button disabled={!ready||saving} className="close" onClick={()=>save(true)}><ReceiptText/>Cerrar cuenta</button>}
+   <button className="primary" onClick={()=>{if(confirm("¿Descartar este borrador y recargar la mesa?")){clearDraft();void load()}}}>Recargar mesa</button></>:canCancel?<><button className="primary" disabled={!ready||saving} onClick={()=>save("cancel")}>Liberar mesa</button>
+    {dirty&&<button className="close" disabled={saving} onClick={clearDraft}>Deshacer cambios</button>}</>:order&&!dirty&&hasItems(order)&&!order.deliveredAt?
+    <button className="primary" disabled={!ready||saving} onClick={()=>save("deliver")}><CircleCheck/>Marcar como entregado</button>:
+    (!order||dirty)&&<button className="primary" disabled={!ready||saving||!hasItems(draft)} onClick={()=>save("save")}>{hasItems(order)?"Guardar cambios":"Guardar pedido"}{order?<CircleCheck/>:<ChevronRight/>}</button>}
+   {!dirty&&!conflict&&order?.deliveredAt&&<button disabled={!ready||saving} className="close" onClick={()=>save("close")}><ReceiptText/>Cerrar cuenta</button>}
    {!ready&&<button onClick={()=>load()}>Reintentar conexión</button>}
    {error&&!conflict&&<p role="alert">{error}</p>}
   </footer>

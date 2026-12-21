@@ -49,6 +49,10 @@ begin
   o := public.update_order(n,v+3,'save',3,j);
   assert o.ordered_by='Test' and o.ordered_at>t and o.delivered_at is null;
   begin
+    perform public.update_order(n,v+4,'cancel');
+    assert false;
+  exception when raise_exception then null; end;
+  begin
     perform public.update_order(n,v+4,'save',3,'{}');
     assert false;
   exception when raise_exception then null; end;
@@ -61,8 +65,25 @@ begin
     perform public.update_order(n,v,'save',2,i);
     assert false;
   exception when serialization_failure then null; end;
-  o := public.update_order(n,v+6,'save',2,'{}');
-  assert o.version=v+7 and o.opened_at is not null and o.ordered_at is null;
+  assert exists(select from public.visits where table_id=n and version=v+6
+    and unit_prices->>'cafe-caliente-cafe-tradicional'='4000');
+  begin
+    perform public.update_order(n,v+6,'save',2,'{}');
+    assert false;
+  exception when raise_exception then null; end;
+  o := public.update_order(n,v+6,'save',2,i);
+  assert o.version=v+7 and o.opened_at is not null and o.ordered_at is not null;
+  begin
+    perform public.update_order(n,v+6,'cancel');
+    assert false;
+  exception when serialization_failure then null; end;
+  o := public.update_order(n,v+7,'cancel');
+  assert o.version=v+8 and o.opened_at is null and o.items='{}' and o.total=0 and o.unit_prices is null;
+  assert not exists(select from public.visits where table_id=n and version=v+8);
+  begin
+    perform public.update_order(n,v+8,'cancel');
+    assert false;
+  exception when raise_exception then null; end;
 end $$;
 select 'ok' as checks;
 rollback;

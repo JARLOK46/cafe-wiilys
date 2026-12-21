@@ -38,11 +38,10 @@ const portraitPositions = [
   [487,277], [487,467], [487,637], [487,807], [228,807], [77,557]
 ];
 
-function SymbolMark({kind,size}:{kind:"clock"|"check"|"guest"|"seat";size:number}){
+function SymbolMark({kind,size}:{kind:"clock"|"check"|"seat";size:number}){
   return <g transform={`scale(${size/24})`} stroke="currentColor" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.3">
     {kind==="clock" && <><circle r="10"/><path d="M0 -6V0L4 2"/></>}
     {kind==="check" && <path d="M-8 0L-2 6L9 -6" strokeWidth="3"/>}
-    {kind==="guest" && <><circle cy="-5" r="4.5"/><path d="M-8 9V7Q-8 2 0 2Q8 2 8 7V9"/></>}
     {kind==="seat" && <path d="M-7 0V-7Q-7 -10 -4 -10H4Q7 -10 7 -7V0M-9 0H9V5H-9ZM-7 5V10M7 5V10"/>}
   </g>;
 }
@@ -176,8 +175,8 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
         const value = heat?.[id] ?? 0;
         const metric = value>0 ? heatLabels?.[id] : null;
         const timer = info ? serviceTime(info,now) : null;
-        const state = !busy ? "libre" : timer?.waiting ? "en espera" : info?.delivered ? "entregada" : "abierta";
-        const fill = heat ? intensity(value) : !busy ? "#fff" : timer?.waiting ? "#232323" : info?.delivered ? "#626262" : "#d8d8d8";
+        const state = !busy ? "libre" : info?.delivered ? "entregada" : "en espera";
+        const fill = heat ? intensity(value) : !busy ? "#fff" : info?.delivered ? "#626262" : "#232323";
         const status = heat ? `${Math.round(value*100)}% de intensidad` : state;
         const grouped = !!info || !!metric;
         const details = timer ? `${info?.name?", "+info.name:""}, ${timer.waiting?"en espera":"permanencia"} ${timer.value}` : metric?", "+metric:"";
@@ -207,8 +206,8 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
               })}
               <rect className="table-outline" x={-tableW/2} y={-tableH/2} width={tableW} height={tableH}
                 rx={portrait?13:10} fill={fill} stroke={timer?.waiting?"#181818":"#444"} strokeWidth={portrait?3.5:2.25}/>
-              {busy && !heat && <g color={timer?.waiting||info?.delivered?"white":"#303030"}>
-                <SymbolMark kind={timer?.waiting?"clock":info?.delivered?"check":"guest"} size={tableH*.59}/>
+              {busy && !heat && <g color="white">
+                <SymbolMark kind={info?.delivered?"check":"clock"} size={tableH*.59}/>
               </g>}
             </g>
             {info && timer && <Ticket name={info.name} timer={timer} half={half} span={span} font={font}/>}
