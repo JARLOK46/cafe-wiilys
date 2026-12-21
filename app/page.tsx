@@ -5,9 +5,11 @@ import FloorPlan, { tables as layout } from "./FloorPlan";
 import Auth, {type Access} from "./Auth";
 import Staff from "./Staff";
 import Products from "./Products";
+import CashRegister from "./CashRegister";
+import {Banknote, Landmark, Wallet} from "lucide-react";
 import {UserRound, Settings, LogOut, Package, Check, Clock3, Boxes} from "lucide-react";
 
-import {type Order,hasItems,useOrders,serviceFor,duration,occupiedTime} from "./orderService";
+import {type Order,hasItems,useOrders,useCashSession,serviceFor,duration,occupiedTime} from "./orderService";
 
 function ServiceStatus({order}:{order:Order}){
  const [now,setNow]=useState(Date.now);
@@ -34,7 +36,7 @@ export default function Page(){
  return <Auth>{access=><Workspace key={access.profile.id} {...access}/>}</Auth>
 }
 function Workspace({client,profile,logout,endShift}:Access){
- const [staff,setStaff]=useState<"admin"|"profile"|"products"|"inventory"|null>(null);
+ const [staff,setStaff]=useState<"admin"|"profile"|"products"|"inventory"|"cash"|null>(null);
  const [menu,setMenu]=useState<Product[]>([]);
  const [catalogState,setCatalogState]=useState<"loading"|"ready"|"failed">("loading");
  const request=useRef<AbortController|null>(null);
@@ -56,12 +58,17 @@ function Workspace({client,profile,logout,endShift}:Access){
   }).catch(()=>{if(!controller.signal.aborted)setCatalogState("failed")});
  },[]);
  useEffect(()=>()=>request.current?.abort(),[]);
- const {book,visits,ready,online,heatError,load,commit}=useOrders(client,refreshCatalog);
+ const {book,visits,ready,online,heatError,load,commit,pay}=useOrders(client,refreshCatalog);
+ const [checkout,setCheckout]=useState<{version:number;total:number}|null>(null);
+ const [payment,setPayment]=useState<{session:string;method:"cash"|"transfer"}|null>(null);
+ const paying=useRef(false);
  const [legacy,setLegacy]=useState<Record<number,Order>>({});
  const [saving,setSaving]=useState(false);
  const [error,fail] = useState("");
  const [active,select] = useState(1);
  const [drawer,open]=useState<"nav"|"order"|null>(null);
+ const cash=useCashSession(client,!!checkout&&drawer==="order"&&!staff);
+ useEffect(()=>{setPayment(null)},[cash.session]);
  const [width,resize]=useState(0);
  const [review,showReview]=useState(false);
  const [drafts,setDrafts]=useState<Record<number,Order>>({});
@@ -76,6 +83,7 @@ function Workspace({client,profile,logout,endShift}:Access){
   return ()=>observer.disconnect();
  },[]);
  useEffect(()=>{
+  if(staff)return;
   if(!drawer){
    if(trigger.current instanceof HTMLElement||trigger.current instanceof SVGElement)trigger.current.focus({preventScroll:true});
    return;
@@ -93,7 +101,7 @@ function Workspace({client,profile,logout,endShift}:Access){
   }
   document.addEventListener("keydown",keydown);
   return ()=>document.removeEventListener("keydown",keydown);
- },[drawer,saving]);
+ },[drawer,saving,staff]);
  const [metric,setMetric] = useState<"visits"|"people"|"time"|null>(null);
  const [now,tick]=useState(Date.now);
  useEffect(()=>{
@@ -137,6 +145,7 @@ function Workspace({client,profile,logout,endShift}:Access){
  function choose(id:number){
   trigger.current=document.activeElement;
   if(saving)return;
+  setCheckout(null);setPayment(null);
   fail(""); select(id);find("");filter("");showReview(false);open("order");
  }
  function change(id:string,by:number){
@@ -150,18 +159,29 @@ function Workspace({client,profile,logout,endShift}:Access){
   fail("");
  }
  const canCancel=!!order&&!hasItems(draft)&&!order.deliveredAt&&!Object.values(order.deliveredItems??{}).some(n=>n>0);
- async function save(action:"save"|"deliver"|"close"|"cancel"){
+ async function save(action:"save"|"deliver"|"cancel"){
   if(!ready||saving||conflict)return;
   if(action==="save"&&!canSave)return;
   if(action==="cancel"&&(!canCancel||!confirm("¿Cancelar el pedido y liberar la mesa sin registrar una venta ni una visita?")))return;
   if(action==="deliver"&&(dirty||!hasItems(order)||order?.deliveredAt))return;
-  if(action==="close"&&(dirty||!order?.deliveredAt||!confirm("¿Cerrar la cuenta de esta mesa por "+money(total)+" y liberar la mesa?")))return;
   setSaving(true);fail("");
   try{
    await commit(active,book.versions[active],action,draft,total);
    clearDraft();open(null);
   }catch(e){fail(e instanceof Error?e.message:"No se pudo guardar.")}
   finally{setSaving(false)}
+ }
+ const stale=!!checkout&&(checkout.version!==book.versions[active]||checkout.total!==order?.total||!order?.deliveredAt);
+ async function confirmPayment(){
+  if(!checkout||!payment||payment.session!==cash.session||saving||paying.current||!ready||dirty||conflict||stale)return;
+  paying.current=true;setSaving(true);fail("");
+  try{
+   await pay(active,checkout.version,payment.session,payment.method,checkout.total);
+   clearDraft();setCheckout(null);open(null);
+  }catch(e){
+   fail(e instanceof Error?e.message:"No se pudo confirmar el pago. Verifica la caja.");
+   setPayment(null);void cash.refresh();
+  }finally{paying.current=false;setSaving(false)}
  }
  const quantity=rows.reduce((sum,p)=>sum+draft.items[p.id],0);
  return <>
@@ -193,6 +213,7 @@ function Workspace({client,profile,logout,endShift}:Access){
   <nav>
    <button aria-pressed={!metric} onClick={()=>{setMetric(null);open(null)}}><Grid2X2/>Mesas</button>
    <button aria-pressed={!!metric} onClick={()=>{setMetric("visits");open(null)}}><ChartNoAxesColumn/>Mapa de calor</button>
+   <button onClick={()=>{open(null);setStaff("cash")}}><Wallet/>Caja</button>
    <button onClick={()=>{open(null);setStaff("profile")}}><UserRound/>Mi perfil</button>
    {profile.role==="admin"&&<button onClick={()=>{open(null);setStaff("admin")}}><Settings/>Administración</button>}
    {profile.role==="admin"&&<button onClick={()=>{open(null);setStaff("products")}}><Package/>Productos</button>}
@@ -210,9 +231,30 @@ function Workspace({client,profile,logout,endShift}:Access){
    </details>)}
   </section>}
  </aside>
- <aside ref={panel} inert={drawer!=="order"} role="dialog" aria-modal="true" aria-label="Mesa seleccionada" aria-busy={saving} className={"order"+(drawer==="order"?" visible":"")}>
+ <aside ref={panel} inert={drawer!=="order"||!!staff} role="dialog" aria-modal="true" aria-label="Mesa seleccionada" aria-busy={saving} className={"order"+(drawer==="order"?" visible":"")}>
   <div className="row"><h2>Mesa</h2><span className="pill">{!hasItems(order)?"Libre":order?.deliveredAt?"Entregada":"En espera"}</span><button disabled={saving} aria-label="Cerrar panel" onClick={()=>open(null)}><X/></button></div>
   <p><MapPin/>{table.zone}<Armchair/>{table.seats} puestos</p>
+  {checkout?<section className="checkout">
+   <h3>Cobrar cuenta</h3>
+   {stale?<p role="alert">La mesa cambió. Vuelve a revisar el pedido antes de cobrar.</p>:<>
+    <div className="charge"><span>Total a cobrar</span><b>{money(checkout.total)}</b></div>
+    {cash.failed?<button onClick={()=>cash.refresh()}><RefreshCw/>Reintentar conexión a caja</button>:
+     cash.session===undefined?<p role="status">Consultando caja…</p>:
+     cash.session===null?<><p>La caja está cerrada. Ábrela para registrar el pago.</p>
+      <button className="primary" onClick={()=>setStaff("cash")}><Wallet/>Abrir caja</button></>:
+     <>
+      <strong>Método de pago</strong>
+      <div className="methods" role="group" aria-label="Método de pago">
+       <button disabled={saving} aria-pressed={payment?.method==="cash"} onClick={()=>setPayment({method:"cash",session:cash.session!})}><Banknote/>Efectivo</button>
+       <button disabled={saving} aria-pressed={payment?.method==="transfer"} onClick={()=>setPayment({method:"transfer",session:cash.session!})}><Landmark/>Transferencia</button>
+      </div>
+      <p>Confirma solo después de recibir el dinero. Se registrará el pago y se liberará la mesa.</p>
+      <button className="primary" disabled={saving||!ready||!payment||payment.session!==cash.session} onClick={confirmPayment}>{saving?"Registrando…":"Confirmar cobro"}</button>
+     </>}
+   </>}
+   {error&&<p role="alert">{error}</p>}
+   <button className="close" disabled={saving} onClick={()=>{setCheckout(null);setPayment(null);fail("");showReview(true)}}>Volver al pedido</button>
+  </section>:<>
   {drawer==="order"&&order&&(hasItems(order)?<ServiceStatus order={order}/>:<p>Registro anterior sin productos · {order.people} personas. Agrega productos o libera la mesa.</p>)}
   {metric&&<strong>{metric==="time"?"Tiempo acumulado":metric==="people"?"Comensales":"Visitas"}: {heatLabels[active]}</strong>}
   <div className="row guests"><strong>Comensales</strong><div className="step">
@@ -241,11 +283,13 @@ function Workspace({client,profile,logout,endShift}:Access){
     {dirty&&<button className="close" disabled={saving} onClick={clearDraft}>Deshacer cambios</button>}</>:order&&!dirty&&hasItems(order)&&!order.deliveredAt?
     <button className="primary" disabled={!ready||saving} onClick={()=>save("deliver")}><CircleCheck/>Marcar como entregado</button>:
     (!order||dirty)&&<button className="primary" disabled={!ready||saving||!canSave} onClick={()=>save("save")}>{hasItems(order)?"Guardar cambios":"Guardar pedido"}{order?<CircleCheck/>:<ChevronRight/>}</button>}
-   {!dirty&&!conflict&&order?.deliveredAt&&<button disabled={!ready||saving} className="close" onClick={()=>save("close")}><ReceiptText/>Cerrar cuenta</button>}
+   {!dirty&&!conflict&&order?.deliveredAt&&<button disabled={!ready||saving||order.total==null} className="primary" onClick={()=>{fail("");setPayment(null);setCheckout({version:book.versions[active],total:order.total!})}}><ReceiptText/>Cobrar cuenta</button>}
    {!ready&&<button onClick={()=>load()}>Reintentar conexión</button>}
    {error&&!conflict&&<p role="alert">{error}</p>}
   </footer>
+  </>}
  </aside>
+ {staff==="cash"&&<CashRegister client={client} admin={profile.role==="admin"} onChange={cash.refresh} onClose={()=>setStaff(null)}/>}
  {(staff==="products"||staff==="inventory")&&profile.role==="admin"&&<Products client={client} initialTab={staff} onCatalogChange={refreshCatalog} onClose={()=>setStaff(null)}/>}
  {(staff==="profile"||staff==="admin")&&<Staff client={client} profile={profile} admin={staff==="admin"&&profile.role==="admin"} onClose={()=>setStaff(null)} onShiftEnded={()=>{setStaff(null);endShift()}}/>}
  </>;

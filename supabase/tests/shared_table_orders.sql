@@ -58,7 +58,7 @@ begin
   exception when raise_exception then null; end;
   o := public.update_order(n,v+4,'save',3,i);
   assert o.ordered_at=t and o.delivered_at is not null;
-  o := public.update_order(n,v+5,'close');
+  o := public.pay_order(n,v+5,(public.open_cash(0)).id,'cash',8000);
   assert o.version=v+6 and o.opened_at is null;
   assert exists(select from public.visits where table_id=n and version=v+6 and total=8000 and guests=3);
   begin

@@ -126,7 +126,7 @@ export function useOrders(client:SupabaseClient,refreshCatalog:()=>void){
     const timer=setInterval(()=>{if(!document.hidden){void load();void loadHeat();refreshCatalog()}},online?45000:7000);
     return ()=>clearInterval(timer);
   },[online,load,loadHeat,refreshCatalog]);
-  async function commit(table:number,version:number,action:"close"|"deliver"|"save"|"cancel",draft:Order,expectedTotal:number){
+  async function commit(table:number,version:number,action:"deliver"|"save"|"cancel",draft:Order,expectedTotal:number){
     const {data,error}=await client.rpc("update_order",{
       p_table_id:table,p_version:version,p_action:action,
       ...(action==="save"?{p_guests:draft.people,p_items:draft.items,p_expected_total:expectedTotal}:{})
@@ -141,7 +141,50 @@ export function useOrders(client:SupabaseClient,refreshCatalog:()=>void){
     }
     const row:Row=Array.isArray(data)?data[0]:data;
     update(prev=>merge(prev,[row]));
-    if(action==="close")void loadHeat();
   }
-  return {book,visits,ready,online,heatError,load,commit};
+  async function pay(table:number,version:number,session:string,method:"cash"|"transfer",total:number){
+    const {data,error}=await client.rpc("pay_order",{
+      p_table_id:table,p_version:version,p_session_id:session,p_method:method,p_expected_total:total
+    });
+    const row:Row=Array.isArray(data)?data[0]:data;
+    if(error||!row||row.table_id!==table||row.opened_at!==null||row.version<=version){
+      void load();
+      if(error?.code==="P0001")throw Error(error.message);
+      if(error?.code==="42501")throw Error("Revisa tu turno y tus permisos para cobrar.");
+      if(error?.code==="40001")throw Error("La mesa cambió en otro dispositivo. Revisa la cuenta.");
+      throw Error("No se pudo verificar el cobro. Revisa la caja antes de reintentar.");
+    }
+    update(prev=>merge(prev,[row]));
+    void loadHeat();
+  }
+  return {book,visits,ready,online,heatError,load,commit,pay};
+}
+
+export function useCashSession(client:SupabaseClient,enabled:boolean){
+  const [session,setSession]=useState<string|null>();
+  const [failed,setFailed]=useState(false);
+  const generation=useRef(0);
+  const refresh=useCallback(async()=>{
+    const token=++generation.current;
+    const result=await client.from("cash_sessions").select("id").is("closed_at",null).maybeSingle<{id:string}>();
+    if(token!==generation.current)return;
+    setFailed(!!result.error);
+    setSession(result.error?undefined:result.data?.id??null);
+  },[client]);
+  useEffect(()=>{
+    if(!enabled){setSession(undefined);setFailed(false);return}
+    void refresh();
+    const channel=client.channel("order-cash-status")
+      .on("postgres_changes",{event:"*",schema:"public",table:"cash_sessions"},()=>void refresh())
+      .subscribe();
+    const timer=setInterval(()=>{if(!document.hidden)void refresh()},10000);
+    window.addEventListener("focus",refresh);
+    return ()=>{
+      generation.current++;
+      clearInterval(timer);
+      window.removeEventListener("focus",refresh);
+      void client.removeChannel(channel);
+    };
+  },[enabled,client,refresh]);
+  return {session,failed,refresh};
 }

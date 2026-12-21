@@ -53,7 +53,7 @@ begin
   o:=public.update_order(n,v+4,'save',1,jsonb_build_object(p.id,1),2000);
   o:=public.update_order(n,v+5,'deliver');
   perform public.save_product(p.id,'Nuevo','Test','',3000,'{}');
-  o:=public.update_order(n,v+6,'close');
+  o:=public.pay_order(n,v+6,(public.open_cash(0)).id,'transfer',2000);
   assert (select stock=5 from public.ingredients where id=j.id);
   assert (select revenue=2000 and active_units=0 from public.product_stats() where id=p.id);
   o:=public.update_order(n,v+7,'save',1,jsonb_build_object(p.id,1),3000);
