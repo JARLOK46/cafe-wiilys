@@ -31,50 +31,67 @@ function serviceTime(info:Service, now:number) {
   return {waiting,value:parts.map(value=>String(value).padStart(2,"0")).join(":")};
 }
 
-function ticketLayout(scale:number, active:boolean){
-  const height = Math.max(11,Math.min(27,19/scale));
-  const half = Math.min(57,height+3+(active?52:46));
-  return {height,half,ratio:(half-height-3)/(active?52:46)};
+// Mismo recorrido girado en vertical. Separamos los ejes del patio para
+// que las dos líneas de servicio pertenezcan visualmente a una sola mesa.
+const portraitPositions = [
+  [204,116], [348,83], [348,241], [204,308], [348,400],
+  [487,277], [487,467], [487,637], [487,807], [228,807], [77,557]
+];
+
+function SymbolMark({kind,size}:{kind:"clock"|"check"|"guest"|"seat";size:number}){
+  return <g transform={`scale(${size/24})`} stroke="currentColor" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.3">
+    {kind==="clock" && <><circle r="10"/><path d="M0 -6V0L4 2"/></>}
+    {kind==="check" && <path d="M-8 0L-2 6L9 -6" strokeWidth="3"/>}
+    {kind==="guest" && <><circle cy="-5" r="4.5"/><path d="M-8 9V7Q-8 2 0 2Q8 2 8 7V9"/></>}
+    {kind==="seat" && <path d="M-7 0V-7Q-7 -10 -4 -10H4Q7 -10 7 -7V0M-9 0H9V5H-9ZM-7 5V10M7 5V10"/>}
+  </g>;
 }
-function Ticket({info,now,scale,portrait,active}:{
-  info:Service; now:number; scale:number; portrait:boolean; active:boolean;
-}) {
-  const {half,height} = ticketLayout(scale, active);
-  const font = height * .73;
-  const name = info.name.trim();
-  const short = name==="Sin registro" ? "Sin autor" : name.split(" ")[0];
-  const width = Math.min(110,Math.max(50,(short.length*.64+1.6)*font));
-  const {waiting,value} = serviceTime(info,now);
-  const length = 1.15+value.length*.51;
-  const size = Math.min(font,102/length);
-  const bottomWidth = size*length+10;
-  return <g aria-hidden="true" transform={portrait?"rotate(-90)":undefined}>
-    {name && <>
-    <rect x={-width/2} y={-half} width={width} height={height} rx={height/2} fill="#333"/>
-    <foreignObject x={-width/2} y={-half} width={width} height={height} pointerEvents="none">
-      <div style={{fontSize:font,color:"white",fontWeight:600,textAlign:"center",lineHeight:height+"px",
-        whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",paddingInline:3}}>{short}</div>
-    </foreignObject>
-    </>}
-    <rect x={-bottomWidth/2} y={half-height} width={bottomWidth} height={height} rx={height/2}
-      fill="#ececec" stroke="#c7c7c7" strokeWidth=".9"/>
-    <g transform={`translate(${-size*length/2} ${half-height/2})`}>
-      <g transform={`translate(0 ${-size/2}) scale(${size/20})`} stroke="#222" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2">
-        {waiting ? <><circle cx="10" cy="10" r="8.5"/><path d="M10 5V10L14 12"/></> :
-          <path d="M4 10V4Q4 2 6 2H14Q16 2 16 4V10M2 10H18V14H2ZM4 14V18M16 14V18"/>}
+
+function Ticket({name,timer,half,span,font}:{
+  name:string; timer:ReturnType<typeof serviceTime>; half:number; span:number; font:number;
+}){
+  const short = name==="Sin registro" ? "Sin autor" : name.trim().split(" ")[0];
+  const height = font*1.26;
+  const length = 1.15+timer.value.length*.53;
+  const size = Math.min(font,(span-14)/length);
+  const width = size*length+10;
+  return <g aria-hidden="true" pointerEvents="none">
+    {short && <foreignObject x={6-span/2} y={-half+2} width={span-12} height={height}>
+      <div style={{color:"#383838",textAlign:"center",fontWeight:600,fontSize:font,lineHeight:height+"px",
+        whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{short}</div>
+    </foreignObject>}
+    <g transform={`translate(0 ${half-height/2-2})`}>
+      <rect x={-width/2} y={-height/2} width={width} height={height} rx={height/2} fill="#fff"/>
+      <g transform={`translate(${-size*length/2+size*.5} 0)`} color="#303030">
+        <SymbolMark kind={timer.waiting?"clock":"seat"} size={size}/>
+        <text x={size*.65} y={size*.35} fill="#191919" textAnchor="start"
+          textLength={size*timer.value.length*.53} lengthAdjust="spacingAndGlyphs"
+          style={{fontSize:size,fontWeight:650,fontVariantNumeric:"tabular-nums"}}>{timer.value}</text>
       </g>
-      <text x={size*1.15} y={size*.35} fill="#202020" textAnchor="start"
-        textLength={size*value.length*.51} lengthAdjust="spacingAndGlyphs"
-        style={{fontSize:size,fontWeight:600,fontVariantNumeric:"tabular-nums"}}>{value}</text>
     </g>
   </g>;
 }
 function intensity(value: number) {
-  const level = Math.round(237 - Math.min(1, Math.max(0, value)) * 173);
+  const level = Math.round(250 - Math.min(1, Math.max(0, value)) * 211);
   return `rgb(${level},${level},${level})`;
 }
 
 function Landmarks({portrait}: {portrait:boolean}) {
+  if(portrait) return <g aria-hidden="true" fill="#666" fontSize="16" fontWeight="500" letterSpacing="1">
+    <path d="M560 0V900M12 0V900" stroke="#d8d8d8" strokeWidth="2"/>
+    <circle cx="18" cy="83" r="109" fill="#ededed" stroke="#d2d2d2" strokeWidth="2"/>
+    <text x="60" y="91">ÁRBOL</text>
+    <rect x="425" y="5" width="18" height="181" rx="6" fill="#e1e1e1"/>
+    <text x="497" y="100" fontSize="15">JARDINERAS</text>
+    <text x="497" y="180">CALLE</text>
+    <text x="73" y="437">PARQUE</text>
+    <text x="477" y="377">ACCESO</text>
+    <rect x="153" y="490" width="203" height="200" rx="12" fill="#eee" stroke="#d5d5d5" strokeWidth="2"/>
+    <path d="M285 492H164Q155 492 155 500V679Q155 688 164 688H337" fill="none" stroke="#bbb" strokeWidth="7" strokeLinecap="round"/>
+    <text x="255" y="576" fontSize="20">CAFÉ WILLYS</text>
+    <text x="228" y="670">BARRA</text>
+    {[188,228,268].map(x=><circle key={x} cx={x} cy="709" r="10" fill="#d2d2d2"/>)}
+  </g>;
   return (
     <g aria-hidden="true" fill="#777" fontSize="13" fontWeight="500" letterSpacing="1.5">
       <path d="M0 33H900M0 550H900" stroke="#dedede"/>
@@ -85,18 +102,6 @@ function Landmarks({portrait}: {portrait:boolean}) {
       <rect x="419" y="230" width="272" height="194" rx="10" fill="#efefef" stroke="#dadada" strokeWidth="2"/>
       <path d="M421 290V414Q421 422 429 422H681Q689 422 689 414V251" fill="none" stroke="#c6c6c6" strokeWidth="7" strokeLinecap="round"/>
       {[316,356,396].map(y=><circle key={y} cx="715" cy={y} r="11" fill="#dfdfdf" stroke="#bebebe"/>)}
-      {portrait ? (
-        <g transform="rotate(-90) translate(-580 0)" style={{fontSize:17, letterSpacing:1}}>
-          <text x="528" y="207">CALLE</text>
-          <text x="56" y="420">PARQUE</text>
-          <text x="505" y="124">JARDINERAS</text>
-          <text x="63" y="89">ÁRBOL</text>
-          <text x="423" y="422">ACCESO</text>
-          <text x="253" y="549" fontSize="20" fill="#666">CAFÉ WILLYS</text>
-          <text x="228" y="671">BARRA</text>
-        </g>
-      ) : (
-        <>
           <text x="450" y="22">CALLE</text>
           <text x="553" y="571">PARQUE</text>
           <text x="120" y="149" fontSize="12">JARDINERAS</text>
@@ -104,8 +109,6 @@ function Landmarks({portrait}: {portrait:boolean}) {
           <text x="402" y="133" fontSize="12">ACCESO</text>
           <text x="549" y="332" fontSize="16" fill="#666">CAFÉ WILLYS</text>
           <text transform="translate(664 353) rotate(90)" fontSize="12">BARRA</text>
-        </>
-      )}
     </g>
   );
 }
@@ -138,13 +141,20 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
   // Las barras flotantes dejan 60 px arriba y 48 abajo. El cajón no cambia la orientación.
   const space = Math.max(1, height - 108);
   const portrait = width < space;
-  const fit = Math.min(width / (portrait ? 580 : 900), space / (portrait ? 900 : 580));
-  const target = focus && selected ? positions[selected - 1] : null;
+  const fit = portrait ? Math.min(width/580,space/855) : Math.min(width/900,space/580);
+  const stretch = portrait && fit>0 ? Math.min(space/(900*fit),1.35) : 1;
+  const points = portrait ? portraitPositions : positions;
+  const target = focus && selected ? points[selected - 1] : null;
   const left = target ? Math.min(drawerWidth, width) : 0;
-  const [tx,ty] = target ?? [450,290];
-  const scale = target ? Math.min(fit * 2.25, (width-left) / 116, space / 116) : fit;
-  const dx = (width+left)/2 - scale * (portrait ? 580-ty : tx);
-  const dy = 60 + space/2 - scale * (portrait ? tx : ty);
+  const [tx,ty] = target ?? (portrait ? [290,450] : [450,290]);
+  const span = portrait ? 124 : 108;
+  const half = portrait ? 74*stretch : 56;
+  const scale = target ? Math.min(fit*2.25, (width-left)/(span+10), space/(2*half+10)) : fit;
+  const dx = (width+left)/2 - scale*tx;
+  const dy = 60 + space/2 - scale*ty*stretch;
+  const font = portrait ? Math.min(19,Math.max(13,12.5/scale)) : Math.min(14.5,Math.max(10,14/scale));
+  const tableW = portrait ? 78 : 68;
+  const tableH = Math.min(tableW,(half-font*1.26-6)*2-21);
   return (
     <svg ref={viewport} width="100%" height="100%" style={{display:"block", background:"#fafafa", overflow:"hidden"}}
       role="group" aria-label="Plano de Café Willys. Selecciona una mesa."
@@ -157,24 +167,24 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
         .willys-seat:focus-visible .focus-ring { stroke:#171717; stroke-width:3; stroke-dasharray:4 4 }
       `}</style>
       {scale>0 && <g className="willys-camera" style={{transform:`translate(${dx}px,${dy}px) scale(${scale})`}}>
-      <g transform={portrait ? "translate(580 0) rotate(90)" : undefined}>
-      <Landmarks portrait={portrait}/>
+      <g transform={`scale(1 ${stretch})`}><Landmarks portrait={portrait}/></g>
       {tables.map(({id,zone,seats}, i) => {
-        const [x,y] = positions[i];
+        const [x,y] = points[i];
         const active = selected === id;
         const info = heat ? undefined : service?.[id];
         const busy = occupied.includes(id) || !!info;
         const value = heat?.[id] ?? 0;
         const metric = value>0 ? heatLabels?.[id] : null;
-        const layout = ticketLayout(scale,active);
-        const fill = heat ? intensity(value) : active ? "#262626" : busy ? "#737373" : "#fff";
-        const status = heat ? `${Math.round(value*100)}% de intensidad` : busy ? "ocupada" : "libre";
         const timer = info ? serviceTime(info,now) : null;
+        const state = !busy ? "libre" : timer?.waiting ? "en espera" : info?.delivered ? "entregada" : "abierta";
+        const fill = heat ? intensity(value) : !busy ? "#fff" : timer?.waiting ? "#232323" : info?.delivered ? "#626262" : "#d8d8d8";
+        const status = heat ? `${Math.round(value*100)}% de intensidad` : state;
+        const grouped = !!info || !!metric;
         const details = timer ? `${info?.name?", "+info.name:""}, ${timer.waiting?"en espera":"permanencia"} ${timer.value}` : metric?", "+metric:"";
         return (
           <g key={id} role="button" tabIndex={target && !active ? -1 : 0} aria-pressed={active}
             aria-label={`Mesa, ${zone}, ${locationHint[i]}, ${seats} puestos, ${status}${details}`}
-            className="willys-seat" transform={`translate(${x} ${y})`}
+            className="willys-seat" transform={`translate(${x} ${y*stretch})`}
             onClick={()=>onSelect(id)}
             onKeyDown={event=>{
               if (event.key==="Enter" || event.key===" ") {
@@ -183,32 +193,34 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
               }
             }}>
             {info && <title>{details.slice(2)}</title>}
-            <rect className="focus-ring" x="-55" y="-55" width="110" height="110" rx="26" fill="transparent"/>
-            <g transform={info || heatLabels && heat ? `scale(${layout.ratio})` : undefined}>
-            {[0,90,180,270].map(angle =>
-              (id===1 && angle===180) || (id===3 && angle===0) ? null :
-              <rect key={angle} x="-16" y="-45" width="32" height="11" rx="5"
-                fill="#dbdbdb" stroke="#bcbcbc" transform={`rotate(${angle})`}/>
-            )}
-            <rect className="table-outline" x="-29" y="-29" width="58" height="58"
-              rx="10" fill={fill} stroke={active?"#262626":busy&&!heat?"#646464":"#a3a3a3"} strokeWidth="2"/>
-            {active && <>
-              <rect x="-51" y="-51" width="102" height="102" rx="23" fill="none" stroke="#262626" strokeWidth="2.5"/>
-              <path d="M-10 0l7 7 14 -15" transform={portrait?"rotate(-90)":undefined} fill="none" stroke={heat&&value<.58?"#181818":"#fff"}
-                strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
-            </>}
+            <rect className="focus-ring" x={-span/2} y={-half} width={span} height={half*2} rx={portrait?20:14}
+              fill={grouped?"#ececec":"transparent"} stroke={active?"#151515":grouped?"#d3d3d3":"none"}
+              strokeWidth={active?3.5:1.2}/>
+            <g aria-hidden="true" pointerEvents="none">
+              {[0,90,180,270].map(angle=>{
+                if((id===1&&angle===180)||(id===3&&angle===0)) return null;
+                const side = (angle+(portrait?90:0))%360;
+                const depth = side%180===0 ? tableH/2 : tableW/2;
+                const length = side%180===0 ? tableW*.55 : tableH*.62;
+                return <rect key={angle} x={-length/2} y={-depth-11} width={length} height={7} rx={3.5}
+                  fill="#999" stroke="#676767" strokeWidth="1.3" transform={`rotate(${side})`}/>;
+              })}
+              <rect className="table-outline" x={-tableW/2} y={-tableH/2} width={tableW} height={tableH}
+                rx={portrait?13:10} fill={fill} stroke={timer?.waiting?"#181818":"#444"} strokeWidth={portrait?3.5:2.25}/>
+              {busy && !heat && <g color={timer?.waiting||info?.delivered?"white":"#303030"}>
+                <SymbolMark kind={timer?.waiting?"clock":info?.delivered?"check":"guest"} size={tableH*.59}/>
+              </g>}
             </g>
-            {info && <Ticket info={info} now={now} portrait={portrait} scale={scale} active={active}/>}
-            {metric && <g aria-hidden="true" transform={portrait?"rotate(-90)":undefined}>
-              <rect x="-53" y={layout.half-layout.height} width="106" height={layout.height} rx={layout.height/2}
-                fill={value===1?"#202020":"#e6e6e6"}/>
-              <text y={layout.half-layout.height*.27} fill={value===1?"white":"#202020"}
-                style={{fontSize:Math.min(layout.height*.7,160/metric.length),fontWeight:600}}>{metric}</text>
+            {info && timer && <Ticket name={info.name} timer={timer} half={half} span={span} font={font}/>}
+            {metric && <g aria-hidden="true" pointerEvents="none">
+              <rect x={5-span/2} y={half-font*1.3-2} width={span-10} height={font*1.3} rx={font*.65}
+                fill={value===1?"#202020":"white"}/>
+              <text y={half-font*.3-2} fill={value===1?"white":"#202020"}
+                style={{fontSize:Math.min(font,(span-18)*1.62/metric.length),fontWeight:650}}>{metric}</text>
             </g>}
           </g>
         );
       })}
-      </g>
       </g>}
     </svg>
   );

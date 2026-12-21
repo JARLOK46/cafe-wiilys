@@ -6,7 +6,7 @@ import cached from "../menu.json";
 import Auth, {type Access} from "./Auth";
 import Staff from "./Staff";
 import Products from "./Products";
-import {UserRound, Settings, LogOut, Package} from "lucide-react";
+import {UserRound, Settings, LogOut, Package, Check, Clock3} from "lucide-react";
 
 import {type Order,hasItems,useOrders,serviceFor,duration,occupiedTime} from "./orderService";
 
@@ -161,10 +161,13 @@ function Workspace({client,profile,logout,endShift}:Access){
    {metric?<select className="float" aria-label="Mapa de calor" value={metric} onChange={e=>setMetric(e.target.value as typeof metric)}><option value="visits">Visitas</option><option value="people">Comensales</option><option value="time">Tiempo ocupado</option></select>:
    <div className="float stats"><span><CircleCheck/>{ready?tables.length-occupied.length:"–"} libres</span><span><Users/>{ready?seated:"–"}</span></div>}
   </header>
-  <div className="float legend">
+  <div className={metric?"float legend":"float legend table-key"}>
    {metric?<><span>Menor</span><div className="gradient"/><span>{leaders.length?(leaders.length>1?"Empate · ":"Máx. ")+heatLabels[leaders[0].id]:"Sin datos"}</span></>:<>
-    <span><i/>Libre</span><span><i className="busy"/>Ocupada</span></>}
-   {!ready?<button onClick={()=>load()}><RefreshCw/>Sin sincronizar</button>:!online?<span>Periódico</span>:null}
+    <span><i/>Libre</span>
+    <span title="Ocupada sin pedido"><i className="seated"><UserRound/></i>Abierta</span>
+    <span title="Pedido pendiente"><i className="waiting"><Clock3/></i>Espera</span>
+    <span title="Pedido entregado"><i className="served"><Check/></i>Entregada</span></>}
+   {!ready?<button onClick={()=>load()} aria-label="Sin sincronizar. Reintentar" title="Sin sincronizar. Reintentar"><RefreshCw/><span>Sin sincronizar</span></button>:!online?<span className="periodic" title="Actualización periódica">{!metric&&<RefreshCw aria-label="Actualización periódica"/>}<span>Periódico</span></span>:null}
   </div>
   <div className="notices">
    {metric&&heatError&&<p>No se pudo actualizar el historial.</p>}
