@@ -21,39 +21,33 @@ type Props = {
   service?:Record<number,Service>;
   heatLabels?: Record<number,string>;
 };
-function elapsed(start:number, now:number) {
+function serviceTime(info:Service, now:number) {
+  const waiting = !info.delivered && info.waitingSince!=null;
+  const start = waiting ? info.waitingSince! : info.openedAt;
   const seconds = Math.max(0, Math.floor((now-start)/1000));
-  return [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60]
-    .map(value=>String(value).padStart(2,"0")).join(":");
+  const parts = waiting
+    ? [Math.floor(seconds/60), seconds%60]
+    : [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60];
+  return {waiting,value:parts.map(value=>String(value).padStart(2,"0")).join(":")};
 }
 
-function ticketLayout(scale:number, active:boolean, info?:Service){
-  // Reservar una banda a cada lado sin invadir las mesas vecinas.
-  const stacked = scale<1.12 && (info?.delivered ? info.deliveredAt : info?.waitingSince)!=null;
-  const height = Math.max(11,Math.min(stacked?22:27,19/scale));
-  const half = Math.min(57, height+3+(active?52:46));
-  const bottom = stacked ? height*1.9 : height;
-  const offset = (height-bottom)/2;
-  return {height,half,stacked,bottom,offset,ratio:(half-height-3+offset)/(active?52:46)};
+function ticketLayout(scale:number, active:boolean){
+  const height = Math.max(11,Math.min(27,19/scale));
+  const half = Math.min(57,height+3+(active?52:46));
+  return {height,half,ratio:(half-height-3)/(active?52:46)};
 }
-
 function Ticket({info,now,scale,portrait,active}:{
   info:Service; now:number; scale:number; portrait:boolean; active:boolean;
 }) {
-  const {half,height,stacked,bottom} = ticketLayout(scale, active,info);
+  const {half,height} = ticketLayout(scale, active);
   const font = height * .73;
   const name = info.name.trim();
   const short = name==="Sin registro" ? "Sin autor" : name.split(" ")[0];
   const width = Math.min(110,Math.max(50,(short.length*.64+1.6)*font));
-  const since = info.delivered ? info.deliveredAt : info.waitingSince;
-  const timers = [
-    ...(since==null ? [] : [{kind:info.delivered?"check":"clock",value:elapsed(since,now)}]),
-    {kind:"seat",value:elapsed(info.openedAt,now)}
-  ];
-  const units = timers.map(({value})=>1.12+value.length*.49);
-  const length = stacked ? Math.max(...units) : units.reduce((a,b)=>a+b,0)+(timers.length-1)*.4;
-  const size = Math.min(stacked?height*.81:font,106/length);
-  const bottomWidth = size*length+8;
+  const {waiting,value} = serviceTime(info,now);
+  const length = 1.15+value.length*.51;
+  const size = Math.min(font,102/length);
+  const bottomWidth = size*length+10;
   return <g aria-hidden="true" transform={portrait?"rotate(-90)":undefined}>
     {name && <>
     <rect x={-width/2} y={-half} width={width} height={height} rx={height/2} fill="#333"/>
@@ -62,22 +56,17 @@ function Ticket({info,now,scale,portrait,active}:{
         whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",paddingInline:3}}>{short}</div>
     </foreignObject>
     </>}
-    <rect x={-bottomWidth/2} y={half-bottom} width={bottomWidth} height={bottom} rx={height/2}
+    <rect x={-bottomWidth/2} y={half-height} width={bottomWidth} height={height} rx={height/2}
       fill="#ececec" stroke="#c7c7c7" strokeWidth=".9"/>
-    {timers.map(({kind,value},i)=>{
-      const x = size*(-length/2+(i&&!stacked?units[0]+.4:0));
-      const y = half-bottom/2+(stacked ? (i-.5)*bottom*.46 : 0);
-      return <g key={kind} transform={`translate(${x} ${y})`}>
-        <g transform={`translate(0 ${-size/2}) scale(${size/20})`} stroke="#222" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2">
-          {kind==="clock" ? <><circle cx="10" cy="10" r="8.5"/><path d="M10 5V10L14 12"/></> :
-           kind==="check" ? <path d="M2 10L8 16L18 4" strokeWidth="3"/> :
-           <path d="M4 10V4Q4 2 6 2H14Q16 2 16 4V10M2 10H18V14H2ZM4 14V18M16 14V18"/>}
-        </g>
-        <text x={size*1.12} y={size*.35} fill="#202020" textAnchor="start"
-          textLength={size*value.length*.49} lengthAdjust="spacingAndGlyphs"
-          style={{fontSize:size,fontWeight:600,fontVariantNumeric:"tabular-nums"}}>{value}</text>
-      </g>;
-    })}
+    <g transform={`translate(${-size*length/2} ${half-height/2})`}>
+      <g transform={`translate(0 ${-size/2}) scale(${size/20})`} stroke="#222" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2">
+        {waiting ? <><circle cx="10" cy="10" r="8.5"/><path d="M10 5V10L14 12"/></> :
+          <path d="M4 10V4Q4 2 6 2H14Q16 2 16 4V10M2 10H18V14H2ZM4 14V18M16 14V18"/>}
+      </g>
+      <text x={size*1.15} y={size*.35} fill="#202020" textAnchor="start"
+        textLength={size*value.length*.51} lengthAdjust="spacingAndGlyphs"
+        style={{fontSize:size,fontWeight:600,fontVariantNumeric:"tabular-nums"}}>{value}</text>
+    </g>
   </g>;
 }
 function intensity(value: number) {
@@ -177,12 +166,11 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
         const busy = occupied.includes(id) || !!info;
         const value = heat?.[id] ?? 0;
         const metric = value>0 ? heatLabels?.[id] : null;
-        const layout = ticketLayout(scale,active,info);
+        const layout = ticketLayout(scale,active);
         const fill = heat ? intensity(value) : active ? "#262626" : busy ? "#737373" : "#fff";
         const status = heat ? `${Math.round(value*100)}% de intensidad` : busy ? "ocupada" : "libre";
-        const since = info?.delivered ? info.deliveredAt : info?.waitingSince;
-        const detail = since==null ? "" : `, ${info?.delivered?"entregado hace":"en espera"} ${elapsed(since,now)}`;
-        const details = info ? `${info.name?", "+info.name:""}${detail}, permanencia ${elapsed(info.openedAt,now)}` : metric?", "+metric:"";
+        const timer = info ? serviceTime(info,now) : null;
+        const details = timer ? `${info?.name?", "+info.name:""}, ${timer.waiting?"en espera":"permanencia"} ${timer.value}` : metric?", "+metric:"";
         return (
           <g key={id} role="button" tabIndex={target && !active ? -1 : 0} aria-pressed={active}
             aria-label={`Mesa, ${zone}, ${locationHint[i]}, ${seats} puestos, ${status}${details}`}
@@ -196,7 +184,7 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
             }}>
             {info && <title>{details.slice(2)}</title>}
             <rect className="focus-ring" x="-55" y="-55" width="110" height="110" rx="26" fill="transparent"/>
-            <g transform={info || heatLabels && heat ? `translate(${portrait?layout.offset:0} ${portrait?0:layout.offset}) scale(${layout.ratio})` : undefined}>
+            <g transform={info || heatLabels && heat ? `scale(${layout.ratio})` : undefined}>
             {[0,90,180,270].map(angle =>
               (id===1 && angle===180) || (id===3 && angle===0) ? null :
               <rect key={angle} x="-16" y="-45" width="32" height="11" rx="5"

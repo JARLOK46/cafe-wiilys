@@ -17,11 +17,12 @@ function ServiceStatus({order}:{order:Order}){
   const timer=setInterval(()=>setNow(Date.now()),1000);
   return ()=>clearInterval(timer);
  },[]);
- const clock=(stamp:number)=>new Date(stamp).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit",timeZone:"America/Bogota"});
+ const elapsed=waitingSince===null?null:Math.max(0,Math.floor((now-waitingSince)/1000));
  return <div className="service-info">
-  <span>En mesa: {duration(now-openedAt)}</span>
-  {name&&<span>{name}{order.orderedAt?" · "+clock(order.orderedAt):""}</span>}
-  {deliveredAt?<strong>Desde entrega: {duration(now-deliveredAt)}</strong>:waitingSince?<strong>Espera: {duration(now-waitingSince)}</strong>:null}
+  {name&&<span>{name}</span>}
+  {deliveredAt&&<span>Entregado</span>}
+  <strong>{elapsed===null?"En mesa: "+duration(now-openedAt):
+   "Espera: "+String(Math.floor(elapsed/60)).padStart(2,"0")+":"+String(elapsed%60).padStart(2,"0")}</strong>
  </div>
 }
 const key = "willys-local-v1";
