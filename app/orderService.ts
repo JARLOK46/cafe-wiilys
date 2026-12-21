@@ -4,7 +4,11 @@ import type {SupabaseClient} from "@supabase/supabase-js";
 export const strengthOptions={light:"Claro",medium:"Medio",dark:"Oscuro"};
 export type Strength = keyof typeof strengthOptions;
 type Strengths=Record<string,Partial<Record<Strength,number>>>;
+type Stay={table_id:number;started_at:string;ended_at:string};
+type Route={table_stays?:Stay[];current_table_since?:string|null};
+export type Move={from:number;to:number;fromVersion:number;toVersion:number};
 export type Order = {
+  route?:Route;
   strengths?:Strengths;
   deliveredStrengths?:Strengths;
   barSeats?:number[];
@@ -36,7 +40,7 @@ export function serviceFor(order:Order){
   };
 }
 
-type Row = {
+type Row = Route & {
   strengths?:Strengths; delivered_strengths?:Strengths;
   bar_seats?:number[];
   table_id:number; version:number; guests:number; items:Record<string,number>;
@@ -44,7 +48,7 @@ type Row = {
   ordered_by:string|null; delivered_at:string|null; total:number; unit_prices:Record<string,number>;
 };
 type Book = {orders:Record<number,Order>; versions:Record<number,number>};
-type Visit = {table_id:number; guests:number;opened_at:string;closed_at:string;bar_seats?:number[]};
+type Visit = Route & {table_id:number; guests:number;opened_at:string;closed_at:string;bar_seats?:number[]};
 
 export function duration(ms:number){
   const seconds=Math.max(0,Math.floor(ms/1000));
@@ -55,17 +59,25 @@ export function duration(ms:number){
 export function occupiedTime(visits:Visit[],orders:Record<number,Order>,now:number){
   const totals:Record<number,number>={};
   const closed=new Set<string>();
+  function add(id:number,start:number,end:number,route?:Route,seats?:number[]){
+    for(const stay of route?.table_stays??[]){
+      const elapsed=Date.parse(stay.ended_at)-Date.parse(stay.started_at);
+      if(elapsed>0)totals[stay.table_id]=(totals[stay.table_id]??0)+elapsed;
+    }
+    const since=route?.current_table_since?Date.parse(route.current_table_since):start;
+    for(const seat of seats?.length?seats:[id])
+      totals[seat]=(totals[seat]??0)+Math.max(0,end-since);
+  }
   for(const v of visits){
     const start=Date.parse(v.opened_at),end=Date.parse(v.closed_at);
     if(!(end>start))continue;
-    for(const seat of v.bar_seats?.length?v.bar_seats:[v.table_id])
-      totals[seat]=(totals[seat]??0)+(end-start);
+    add(v.table_id,start,end,v,v.bar_seats);
+    for(const stay of v.table_stays??[])closed.add(stay.table_id+":"+start);
     closed.add(v.table_id+":"+start);
   }
   for(const [id,order] of Object.entries(orders)){
     if(!order.openedAt||closed.has(id+":"+order.openedAt))continue;
-    for(const seat of order.barSeats?.length?order.barSeats:[+id])
-      totals[seat]=(totals[seat]??0)+Math.max(0,now-order.openedAt);
+    add(+id,order.openedAt,now,order.route,order.barSeats);
   }
   return totals;
 }
@@ -79,6 +91,7 @@ function merge(book:Book,rows:Row[]){
     if(!r.opened_at){delete orders[id];continue}
     const time=r.ordered_at?Date.parse(r.ordered_at):undefined;
     orders[id]={strengths:r.strengths,deliveredStrengths:r.delivered_strengths,
+      route:{table_stays:r.table_stays,current_table_since:r.current_table_since},
       barSeats:r.bar_seats,people:r.guests,items:r.items,deliveredItems:r.delivered_items,openedAt:Date.parse(r.opened_at),
       version:r.version,total:r.total,unitPrices:r.unit_prices,employeeName:r.ordered_by??undefined,orderedAt:time,
       waitingSince:time,deliveredAt:r.delivered_at?Date.parse(r.delivered_at):undefined};
@@ -105,7 +118,7 @@ export function useOrders(client:SupabaseClient,refreshCatalog:()=>void){
     const current=++heatGeneration.current;
     const all:Visit[]=[];
     while(current===heatGeneration.current){
-      const result=await client.from("visits").select("table_id,guests,opened_at,closed_at,bar_seats").order("closed_at").order("id")
+      const result=await client.from("visits").select("table_id,guests,opened_at,closed_at,bar_seats,table_stays,current_table_since").order("closed_at").order("id")
         .range(all.length,all.length+499).returns<Visit[]>();
       if(current!==heatGeneration.current)return;
       if(!result.data){setHeatError(true);return}
@@ -187,7 +200,24 @@ export function useOrders(client:SupabaseClient,refreshCatalog:()=>void){
     if(table>=12)await load();
     void loadHeat();
   }
-  return {book,visits,ready,online,heatError,load,commit,pay,cancel};
+  async function move({from,to,fromVersion,toVersion}:Move):Promise<Move>{
+    const {data,error}=await client.rpc("move_order",{
+      p_from_table:from,p_to_table:to,p_from_version:fromVersion,p_to_version:toVersion
+    });
+    const rows:Row[]=Array.isArray(data)?data:[];
+    const source=rows.find(r=>r.table_id===from),target=rows.find(r=>r.table_id===to);
+    if(error||rows.length!==2||source?.opened_at!==null||!target?.opened_at||
+      !(source.version>fromVersion&&target.version>toVersion)){
+      void load();
+      if(error?.code==="40001")throw Error("Una mesa cambió. Revisa el plano antes de mover el pedido.");
+      if(error?.code==="42501")throw Error("Revisa tu turno y tus permisos para mover pedidos.");
+      if(error?.code==="P0001")throw Error(error.message);
+      throw Error("No se pudo confirmar el traslado. Verifica las mesas antes de reintentar.");
+    }
+    update(prev=>merge(prev,rows));
+    return {from:to,to:from,fromVersion:target.version,toVersion:source.version};
+  }
+  return {book,visits,ready,online,heatError,load,commit,pay,cancel,move};
 }
 
 export function useCashSession(client:SupabaseClient,enabled:boolean){

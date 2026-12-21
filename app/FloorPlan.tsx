@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 // Numeración operativa provisional; coordenadas relativas al recorrido, no a escala.
 const positions = [
@@ -22,7 +22,13 @@ type Props = {
   heatLabels?: Record<number,string>;
   barSelection?:number[];
   barGroups?:number[][];
+  moveDisabled?:boolean;
+  moveBlocked?:number[];
+  onMoveStart?:(source:number)=>void;
+  onMove?:(source:number,destination:number)=>void;
 };
+type Drag={source:number;destination:number|null;cursor:{x:number;y:number}|null};
+type Press={pointer:number;x:number;y:number;timer:number;held:boolean};
 function serviceTime(info:Service, now:number) {
   const waiting = !info.delivered && info.waitingSince!=null;
   const start = waiting ? info.waitingSince! : info.openedAt;
@@ -113,7 +119,8 @@ function Landmarks({portrait}: {portrait:boolean}) {
   );
 }
 
-export default function FloorPlan({selected, onSelect, occupied, heat, focus=false, drawerWidth=0, service, heatLabels,barSelection=[],barGroups=[]}: Props) {
+export default function FloorPlan({selected, onSelect, occupied, heat, focus=false, drawerWidth=0, service, heatLabels,barSelection=[],barGroups=[],
+  moveDisabled,moveBlocked=[],onMoveStart,onMove}: Props) {
   const viewport = useRef<SVGSVGElement>(null);
   const [now,setNow] = useState(Date.now);
   const timing = !heat && !!service && Object.keys(service).length>0;
@@ -155,14 +162,97 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
   const font = portrait ? Math.min(19,Math.max(13,12.5/scale)) : Math.min(14.5,Math.max(10,14/scale));
   const tableW = portrait ? 78 : 68;
   const tableH = Math.min(tableW,(half-font*1.26-6)*2-21);
+  const press=useRef<Press|null>(null);
+  const skipClick=useRef(false);
+  const [drag,setDrag]=useState<Drag|null>(null);
+  const enabled=!!onMoveStart&&!!onMove&&!moveDisabled&&!focus&&!heat;
+  const available=(id:number)=>enabled&&id>=1&&id<=11&&!moveBlocked.includes(id);
+  const busyAt=(id:number)=>occupied.includes(id)||!!service?.[id];
+  const destinations=tables.filter(t=>available(t.id)&&!busyAt(t.id)).map(t=>t.id);
+  const keyboard=drag?.cursor===null;
+  const reset=useCallback(()=>{
+    if(press.current){
+      window.clearTimeout(press.current.timer);
+      press.current=null;
+      // A captured pointer can still generate a click on the source after a cancelled drag.
+      skipClick.current=true;
+    }
+    setDrag(null);
+  },[]);
+  const movable=tables.filter(t=>available(t.id)&&busyAt(t.id)).map(t=>t.id).join(",");
+  useLayoutEffect(()=>{
+    const escape=(event:KeyboardEvent)=>{if(event.key==="Escape")reset()};
+    const extraPointer=(event:PointerEvent)=>{if(!event.isPrimary)reset()};
+    window.addEventListener("keydown",escape);
+    window.addEventListener("pointerdown",extraPointer,true);
+    window.addEventListener("blur",reset);
+    window.addEventListener("resize",reset);
+    window.visualViewport?.addEventListener("resize",reset);
+    document.addEventListener("visibilitychange",reset);
+    return ()=>{
+      reset();
+      window.removeEventListener("keydown",escape);
+      window.removeEventListener("pointerdown",extraPointer,true);
+      window.removeEventListener("blur",reset);
+      window.removeEventListener("resize",reset);
+      window.visualViewport?.removeEventListener("resize",reset);
+      document.removeEventListener("visibilitychange",reset);
+    };
+  },[reset,movable,width,height]);
+
+  // Hit-test the rendered table, not the pointer capture owner or the closest centroid.
+  function hit(x:number,y:number){
+    const node=document.elementFromPoint(x,y)?.closest("[data-table]");
+    const id=Number(node?.getAttribute("data-table"));
+    return node&&viewport.current?.contains(node)&&destinations.includes(id)?id:null;
+  }
+  function keyboardTarget(id:number){
+    viewport.current?.querySelector<SVGGElement>('[data-table="'+id+'"]')?.focus();
+  }
+  const instruction=keyboard?"Tab: elegir mesa · Enter: mover · Esc: salir":
+    !destinations.length?"No hay mesas libres":drag?.destination?"Suelta para trasladar el pedido":"Arrastra el pedido a una mesa libre";
   return (
-    <svg ref={viewport} width="100%" height="100%" style={{display:"block", background:"#fafafa", overflow:"hidden"}}
+    <>
+    <svg ref={viewport} width="100%" height="100%" className={drag?"willys-moving":undefined}
+      style={{display:"block", background:"#fafafa", overflow:"hidden",
+      // Chrome can start a pan on the SVG even when the inner g has touch-action:none.
+      touchAction:movable?"none":undefined}}
       role="group" aria-label="Plano de Café Willys. Selecciona una mesa."
+      onPointerDownCapture={e=>{if(e.isPrimary)skipClick.current=false}}
+      onPointerCancel={e=>{if(press.current?.pointer===e.pointerId)reset()}}
+      onLostPointerCapture={e=>{if(press.current?.pointer===e.pointerId)reset()}}
+      onPointerMove={e=>{
+        const pending=press.current;
+        if(!pending||pending.pointer!==e.pointerId)return;
+        const {clientX:x,clientY:y}=e;
+        if(!pending.held){
+          if(Math.hypot(x-pending.x,y-pending.y)>10)reset();
+          return;
+        }
+        const destination=hit(x,y);
+        setDrag(prev=>prev&&{...prev,destination,cursor:{x,y}});
+      }}
+      onPointerUp={e=>{
+        const pending=press.current;
+        if(!pending||pending.pointer!==e.pointerId)return;
+        if(!pending.held){
+          window.clearTimeout(pending.timer);
+          press.current=null;
+          skipClick.current=Math.hypot(e.clientX-pending.x,e.clientY-pending.y)>10;
+          return;
+        }
+        const destination=hit(e.clientX,e.clientY);
+        reset();
+        if(drag&&destination&&destination===drag.destination)onMove?.(drag.source,destination);
+      }}
       textAnchor="middle" fontFamily="inherit">
       <style>{`
         .willys-camera { transform-origin:0 0; transition:transform .48s cubic-bezier(.22,.8,.23,1) }
         @media (prefers-reduced-motion: reduce) { .willys-camera { transition:none } }
         .willys-seat { cursor:pointer; outline:none; touch-action:manipulation }
+        .willys-seat[data-movable] { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; cursor:grab }
+        .willys-seat[data-dragging] { cursor:grabbing }
+        .willys-moving ~ header { visibility:hidden }
         .willys-seat:hover .table-outline { stroke:#202020; stroke-width:3 }
         .willys-seat:focus-visible .focus-ring { stroke:#171717; stroke-width:3; stroke-dasharray:4 4 }
       `}</style>
@@ -177,6 +267,9 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
         const radius = portrait ? 10 : 11;
         const info = heat ? undefined : service?.[id];
         const busy = occupied.includes(id) || !!info;
+        const canMove=available(id)&&busy;
+        const receiving=!!drag&&destinations.includes(id);
+        const hovered=drag?.destination===id;
         const value = heat?.[id] ?? 0;
         const metric = value>0 ? heatLabels?.[id] : null;
         const timer = info ? serviceTime(info,now) : null;
@@ -186,11 +279,53 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
         const grouped = !!info || !!metric;
         const details = timer ? `${info?.name?", "+info.name:""}, ${timer.waiting?"en espera":"permanencia"} ${timer.value}` : metric?", "+metric:"";
         return (
-          <g key={id} role="button" tabIndex={target && !active ? -1 : 0} aria-pressed={active}
-            aria-label={`${stool?"Taburete":"Mesa"}, ${zone}, ${locationHint[i]}, ${stool?"1 puesto":seats+" puestos"}, ${status}${linked?", cuenta compartida":""}${details}`}
+          <g key={id} role="button" tabIndex={(target&&!active)||(keyboard&&!receiving)?-1:0} aria-pressed={active}
+            data-table={id} data-movable={canMove?"":undefined} data-dragging={drag?"":undefined}
+            aria-keyshortcuts={canMove?"M":undefined}
+            aria-label={`${stool?"Taburete":"Mesa"}, ${zone}, ${locationHint[i]}, ${stool?"1 puesto":seats+" puestos"}, ${status}${linked?", cuenta compartida":""}${details}${canMove?", M para mover el pedido":""}`}
             className="willys-seat" transform={`translate(${x} ${y*stretch})`}
-            onClick={()=>onSelect(id)}
+            opacity={drag&&!receiving&&id!==drag.source?0.35:1}
+            onContextMenu={e=>{if(canMove||drag)e.preventDefault()}}
+            onPointerDown={e=>{
+              if(!e.isPrimary||e.button!==0||drag||!canMove||press.current)return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              const {pointerId:pointer,clientX:x,clientY:y}=e;
+              const timer=window.setTimeout(()=>{
+                if(!press.current)return;
+                press.current.held=true;
+                skipClick.current=true;
+                onMoveStart?.(id);
+                setDrag({source:id,destination:null,cursor:{x,y}});
+              },400);
+              press.current={pointer,x,y,timer,held:false};
+            }}
+            onClick={e=>{
+              if(keyboard){
+                reset();
+                if(receiving)onMove?.(drag.source,id);
+              }else if(!drag&&(!skipClick.current||!e.detail))onSelect(id);
+            }}
             onKeyDown={event=>{
+              if(keyboard){
+                if(event.key==="Tab"){
+                  event.preventDefault();
+                  const index=destinations.indexOf(id)+(event.shiftKey?-1:1);
+                  const next=destinations[(index+destinations.length)%destinations.length];
+                  setDrag({...drag,destination:next});keyboardTarget(next);
+                }else if(event.key==="Enter"||event.key===" "){
+                  event.preventDefault();
+                  reset();if(receiving)onMove?.(drag.source,id);
+                }
+                return;
+              }
+              if(press.current||drag)return;
+              if(event.key.toLowerCase()==="m"&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&canMove&&destinations.length){
+                event.preventDefault();
+                onMoveStart?.(id);
+                setDrag({source:id,destination:destinations[0],cursor:null});
+                keyboardTarget(destinations[0]);
+                return;
+              }
               if (event.key==="Enter" || event.key===" ") {
                 event.preventDefault();
                 if(!event.repeat) onSelect(id);
@@ -208,7 +343,7 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
                   stroke={busy||heat?"#444":portrait?"none":"#bebebe"}/>
               </g>
             </> : <>
-            {info && <title>{details.slice(2)}</title>}
+            {info && !drag && <title>{details.slice(2)+(canMove?" · Mantén pulsado y arrastra o pulsa M para mover":"")}</title>}
             <rect className="focus-ring" x={-span/2} y={-half} width={span} height={half*2} rx={portrait?20:14}
               fill={grouped?"#ececec":"transparent"} stroke={active?"#151515":grouped?"#d3d3d3":"none"}
               strokeWidth={active?3.5:1.2}/>
@@ -228,6 +363,13 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
               </g>}
             </g>
             {info && timer && <Ticket name={info.name} timer={timer} half={half} span={span} font={font}/>}
+            {(receiving||drag?.source===id)&&<rect x={-span/2} y={-half} width={span} height={half*2}
+              rx={portrait?20:14} fill="none" pointerEvents="none" stroke="#191919" vectorEffect="non-scaling-stroke"
+              strokeDasharray={!hovered&&receiving?"5 4":undefined} strokeWidth={hovered?4:2}/>}
+            {hovered&&<g pointerEvents="none" color="white">
+              <rect x={-tableW/2} y={-tableH/2} width={tableW} height={tableH} rx={portrait?13:10} fill="#1d1d1d"/>
+              <SymbolMark kind="check" size={tableH*.6}/>
+            </g>}
             {metric && <g aria-hidden="true" pointerEvents="none">
               <rect x={5-span/2} y={half-font*1.3-2} width={span-10} height={font*1.3} rx={font*.65}
                 fill={value===1?"#202020":"white"}/>
@@ -239,6 +381,17 @@ export default function FloorPlan({selected, onSelect, occupied, heat, focus=fal
         );
       })}
       </g>}
+      {drag?.cursor&&<g pointerEvents="none" aria-hidden="true" transform={`translate(${drag.cursor.x} ${drag.cursor.y})`}>
+        {!drag.destination&&<circle r="10" stroke="white" strokeWidth="2" fill="#191919" opacity=".8"/>}
+        <g transform={`translate(0 ${drag.cursor.y>108?-52:52})`}>
+          <rect x="-21" y="-21" width="42" height="42" rx="12" fill="#232323" stroke="#fff" strokeWidth="2"/>
+          <g color="#fff"><SymbolMark kind={drag.destination?"check":service?.[drag.source]?.delivered?"seat":"clock"} size={22}/></g>
+        </g>
+      </g>}
     </svg>
+    <div role="status" style={{position:"absolute",top:10,left:"50%",transform:"translateX(-50%)",pointerEvents:"none",
+      zIndex:2,fontSize:13,fontWeight:600,color:"white",background:"#232323",textAlign:"center",borderRadius:14,
+      width:"max-content",maxWidth:"96%",padding:drag?"14px 12px":0}}>{drag&&instruction}</div>
+    </>
   );
 }

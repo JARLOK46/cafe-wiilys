@@ -11,7 +11,7 @@ import Alerts from "./Alerts";
 import {Banknote, Landmark, Wallet, CircleX} from "lucide-react";
 import {UserRound, Settings, LogOut, Package, Check, Clock3, Boxes} from "lucide-react";
 
-import {type Order,type Strength,strengthOptions,hasItems,useOrders,useCashSession,serviceFor,duration,occupiedTime} from "./orderService";
+import {type Move,type Order,type Strength,strengthOptions,hasItems,useOrders,useCashSession,serviceFor,duration,occupiedTime} from "./orderService";
 
 function ServiceStatus({order}:{order:Order}){
  const [now,setNow]=useState(Date.now);
@@ -74,7 +74,7 @@ function Workspace({client,profile,logout,endShift}:Access){
   refreshCatalog();
   setStaff("takeaway");
  }
- const {book,visits,ready,online,heatError,load,commit,pay,cancel}=useOrders(client,refreshCatalog);
+ const {book,visits,ready,online,heatError,load,commit,pay,cancel,move}=useOrders(client,refreshCatalog);
  const [cancelVersion,setCancelVersion]=useState<number|null>(null);
  const [reason,setReason]=useState("");
  const cancelling=useRef(false);
@@ -189,6 +189,44 @@ function Workspace({client,profile,logout,endShift}:Access){
  const total=!dirty&&order?.total!=null?order.total:estimate;
  const canSave=catalogState==="ready"&&!unavailable&&hasItems(draft)&&
    (!bar||seats.every(id=>book.versions[id]!=null));
+ const drag=useRef<{source:number;snapshot:typeof book}|null>(null);
+ const moving=useRef(false);
+ const [notice,notify]=useState<{text:string;undo?:Move}|null>(null);
+ useEffect(()=>{
+  if(!notice||saving)return;
+  const timer=setTimeout(()=>notify(null),8000);
+  return ()=>clearTimeout(timer);
+ },[notice,saving]);
+ const moveDisabled=!ready||saving||!!metric||!!drawer||!!staff;
+ function startMove(source:number){
+  notify(null);
+  drag.current={source,snapshot:book};
+ }
+ function drop(from:number,to:number){
+  const start=drag.current;
+  drag.current=null;
+  if(!start||start.source!==from||start.snapshot.orders[to]||!start.snapshot.orders[from])return;
+  const {versions}=start.snapshot;
+  void transfer({from,to,fromVersion:versions[from],toVersion:versions[to]});
+ }
+ async function transfer(action:Move,undo=false){
+  const {from,to,fromVersion,toVersion}=action;
+  if(moveDisabled||moving.current||from===to||![from,to].every(id=>id>=1&&id<=11))return;
+  if(drafts[from]||drafts[to]){
+   notify({text:"Guarda o descarta los borradores de ambas mesas."});return;
+  }
+  if(!hasItems(book.orders[from])||book.orders[to]||fromVersion==null||toVersion==null||
+    fromVersion!==book.versions[from]||toVersion!==book.versions[to]){
+   notify({text:"Una mesa cambió. No se movió el pedido."});void load();return;
+  }
+  moving.current=true;setSaving(true);notify({text:"Moviendo pedido…"});
+  try{
+   const reverse=await move(action);
+   notify(undo?{text:"Traslado deshecho."}:{text:"Pedido trasladado.",undo:reverse});
+  }catch(e){
+   notify({text:e instanceof Error?e.message:"Verifica el traslado en el plano."});
+  }finally{moving.current=false;setSaving(false)}
+ }
  function choose(id:number){
   trigger.current=document.activeElement;
   if(saving)return;
@@ -254,6 +292,7 @@ function Workspace({client,profile,logout,endShift}:Access){
  return <>
  <main inert={!!drawer||!!staff}>
   <FloorPlan service={service} heatLabels={heatLabels} selected={drawer==="order"?point:null} occupied={occupied} heat={heat} onSelect={choose} focus={drawer==="order"} drawerWidth={width}
+   onMoveStart={startMove} onMove={drop} moveDisabled={moveDisabled} moveBlocked={Object.keys(drafts).map(Number)}
    barGroups={barGroups} barSelection={drawer==="order"&&bar&&!conflict?seats:[]}/>
   <header>
    <div className="float">
@@ -284,6 +323,9 @@ function Workspace({client,profile,logout,endShift}:Access){
    {!ready?<button onClick={()=>load()} aria-label="Sin sincronizar. Reintentar" title="Sin sincronizar. Reintentar"><RefreshCw/><span>Sin sincronizar</span></button>:!online?<span className="periodic" title="Actualización periódica">{!metric&&<RefreshCw aria-label="Actualización periódica"/>}<span>Periódico</span></span>:null}
   </div>
   <div className="notices">
+   {notice&&<div className="move-notice" role="status">{notice.text}
+    {notice.undo&&<button disabled={moveDisabled} onClick={()=>void transfer(notice.undo!,true)}>Deshacer</button>}
+   </div>}
    {metric&&heatError&&<p>No se pudo actualizar el historial.</p>}
    {!!legacyCount&&<button className="float" onClick={()=>open("nav")}>Pedidos anteriores en menú ({legacyCount})</button>}
   </div>
@@ -410,9 +452,10 @@ function Workspace({client,profile,logout,endShift}:Access){
    <div className="row total" aria-live="polite">Subtotal<b>{dirty&&unavailable?"—":money(total)}</b></div>
    {conflict?<><p role="alert">La mesa cambió en otro dispositivo. Tu borrador no se guardó.</p>
    <button className="primary" onClick={()=>{if(confirm("¿Descartar este borrador y recargar?")){clearDraft();select(ownerOf(point)??point);void load()}}}>Recargar {bar?"barra":"mesa"}</button></>:order&&!hasItems(draft)?
-    dirty&&<button className="close" disabled={saving} onClick={clearDraft}>Deshacer cambios</button>:order&&!dirty&&hasItems(order)&&!order.deliveredAt?
+    null:order&&!dirty&&hasItems(order)&&!order.deliveredAt?
     <button className="primary" disabled={!ready||saving} onClick={()=>save("deliver")}><CircleCheck/>Marcar como entregado</button>:
     (!order||dirty)&&<button className="primary" disabled={!ready||saving||!canSave} onClick={()=>save("save")}>{hasItems(order)?"Guardar cambios":"Guardar pedido"}{order?<CircleCheck/>:<ChevronRight/>}</button>}
+   {!conflict&&drafts[active]&&<button className="close" disabled={saving} onClick={clearDraft}>Descartar borrador</button>}
    {!dirty&&!conflict&&order?.deliveredAt&&<button disabled={!ready||saving||order.total==null} className="primary" onClick={()=>{fail("");setPayment(null);setCheckout({version:book.versions[active],total:order.total!})}}><ReceiptText/>Cobrar cuenta</button>}
    {canCancel&&!conflict&&<button className="close" disabled={!ready||saving} onClick={()=>{fail("");setReason("");setCancelVersion(book.versions[active]);panel.current?.scrollTo(0,0)}}><CircleX/>Cancelar pedido</button>}
    {!ready&&<button onClick={()=>load()}>Reintentar conexión</button>}
