@@ -2,7 +2,7 @@
   {
     "id": "cafe-caliente-cafe-tradicional",
     "category": "Café caliente",
-    "name": "Café tradicional",
+    "name": "Café Tradicional",
     "price": 4000,
     "description": ""
   },
@@ -72,7 +72,7 @@
   {
     "id": "cafe-caliente-cafe-irlandes",
     "category": "Café caliente",
-    "name": "Café irlandés",
+    "name": "Café irlandes",
     "price": 12000,
     "description": "Expresso, whiskey, chantilly"
   },
@@ -100,7 +100,7 @@
   {
     "id": "cafe-caliente-cappuccino-con-licor",
     "category": "Café caliente",
-    "name": "Cappuccino con licor",
+    "name": "Capuccino con licor",
     "price": 12000,
     "description": "Crema de whiskey, amaretto o brandy"
   },
@@ -128,7 +128,7 @@
   {
     "id": "aromaticas-aromatica-tradicional",
     "category": "Aromáticas",
-    "name": "Aromática tradicional",
+    "name": "Aromatica tradicional",
     "price": 3500,
     "description": ""
   },
@@ -142,21 +142,21 @@
   {
     "id": "aromaticas-anti-covid",
     "category": "Aromáticas",
-    "name": "Anti-covid",
+    "name": "Anti- covid",
     "price": 4500,
     "description": "Panelita, limón y jengibre"
   },
   {
     "id": "aromaticas-aromatica-de-frutas",
     "category": "Aromáticas",
-    "name": "Aromática de frutas",
+    "name": "Aromatica de frutas",
     "price": 9000,
     "description": ""
   },
   {
     "id": "aromaticas-aromatica-de-frutos-deshidratados",
     "category": "Aromáticas",
-    "name": "Aromática de frutos deshidratados",
+    "name": "Aromatica de frutos deshidratados",
     "price": 9000,
     "description": ""
   },
@@ -191,7 +191,7 @@
   {
     "id": "especiales-calientes-te-chai",
     "category": "Especiales calientes",
-    "name": "Té chai",
+    "name": "Te chai",
     "price": 9000,
     "description": ""
   },
@@ -219,7 +219,7 @@
   {
     "id": "especiales-calientes-canelazo-con-licor",
     "category": "Especiales calientes",
-    "name": "Canelazo con licor",
+    "name": "Canelazo con",
     "price": 10000,
     "description": "Aguardiente o brandy"
   },
@@ -247,7 +247,7 @@
   {
     "id": "especiales-calientes-colada-de-sabor",
     "category": "Especiales calientes",
-    "name": "Colada de sabor",
+    "name": "Colada de",
     "price": 9000,
     "description": "Café, arequipe, chocolate, vainilla"
   },
@@ -324,21 +324,21 @@
   {
     "id": "especiales-frios-granizado-de-milo-o-chocolate",
     "category": "Especiales fríos",
-    "name": "Granizado de Milo o chocolate",
+    "name": "Granizado de milo o chocolate",
     "price": 14000,
     "description": ""
   },
   {
     "id": "especiales-frios-granizado-de-milo-o-chocolate-con-chantilly",
     "category": "Especiales fríos",
-    "name": "Granizado de Milo o chocolate con chantilly",
+    "name": "Con Chantilly",
     "price": 15000,
     "description": ""
   },
   {
     "id": "especiales-frios-frappe",
     "category": "Especiales fríos",
-    "name": "Frappé",
+    "name": "Frappé de:",
     "price": 14500,
     "description": "Guanábana, maracuyá, fresa, mora o mango"
   },
@@ -352,7 +352,7 @@
   {
     "id": "especiales-frios-maltada",
     "category": "Especiales fríos",
-    "name": "Maltada",
+    "name": "Maltada de:",
     "price": 16000,
     "description": "Chocolate, café, vainilla, Milo o arequipe"
   },
@@ -450,22 +450,22 @@
   {
     "id": "cervezas-club-colombia-dorada",
     "category": "Cervezas",
-    "name": "Club Colombia dorada",
-    "price": null,
+    "name": "Club colombia dorada",
+    "price": 6500,
     "description": ""
   },
   {
     "id": "cervezas-aguila-light",
     "category": "Cervezas",
-    "name": "Águila Light",
-    "price": null,
+    "name": "Aguila light",
+    "price": 6000,
     "description": ""
   },
   {
     "id": "cervezas-poker",
     "category": "Cervezas",
     "name": "Poker",
-    "price": null,
+    "price": 6000,
     "description": ""
   },
   {
@@ -485,7 +485,7 @@
   {
     "id": "gaseosas-coca-cola",
     "category": "Gaseosas",
-    "name": "Coca-Cola",
+    "name": "Coca cola",
     "price": 5000,
     "description": ""
   },

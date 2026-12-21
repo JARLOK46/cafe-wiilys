@@ -11,6 +11,8 @@ declare
   v bigint;
   n int;
 begin
+  -- Fixture sin precio, independiente de la carta vigente. El rollback la revierte.
+  update public.products set price=null where id='cervezas-poker';
   select table_id,version into strict n,v from public.table_orders where opened_at is null limit 1 for update;
   insert into auth.users(id,email,raw_user_meta_data) values
     (a,a||'@example.invalid','{"full_name":"Test"}'),(b,b||'@example.invalid','{}');
