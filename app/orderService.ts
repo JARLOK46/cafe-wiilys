@@ -1,7 +1,12 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import type {SupabaseClient} from "@supabase/supabase-js";
 
+export const strengthOptions={light:"Claro",medium:"Medio",dark:"Oscuro"};
+export type Strength = keyof typeof strengthOptions;
+type Strengths=Record<string,Partial<Record<Strength,number>>>;
 export type Order = {
+  strengths?:Strengths;
+  deliveredStrengths?:Strengths;
   barSeats?:number[];
   seatVersions?:Record<number,number>;
   people:number;
@@ -32,6 +37,7 @@ export function serviceFor(order:Order){
 }
 
 type Row = {
+  strengths?:Strengths; delivered_strengths?:Strengths;
   bar_seats?:number[];
   table_id:number; version:number; guests:number; items:Record<string,number>;
   delivered_items:Record<string,number>; opened_at:string|null; ordered_at:string|null;
@@ -72,7 +78,8 @@ function merge(book:Book,rows:Row[]){
     versions[id]=r.version;
     if(!r.opened_at){delete orders[id];continue}
     const time=r.ordered_at?Date.parse(r.ordered_at):undefined;
-    orders[id]={barSeats:r.bar_seats,people:r.guests,items:r.items,deliveredItems:r.delivered_items,openedAt:Date.parse(r.opened_at),
+    orders[id]={strengths:r.strengths,deliveredStrengths:r.delivered_strengths,
+      barSeats:r.bar_seats,people:r.guests,items:r.items,deliveredItems:r.delivered_items,openedAt:Date.parse(r.opened_at),
       version:r.version,total:r.total,unitPrices:r.unit_prices,employeeName:r.ordered_by??undefined,orderedAt:time,
       waitingSince:time,deliveredAt:r.delivered_at?Date.parse(r.delivered_at):undefined};
   }
@@ -132,10 +139,10 @@ export function useOrders(client:SupabaseClient,refreshCatalog:()=>void){
     return ()=>clearInterval(timer);
   },[online,load,loadHeat,refreshCatalog]);
   async function commit(table:number,version:number,action:"deliver"|"save",draft:Order,expectedTotal:number){
-    const firstSeat=action==="save"&&draft.seatVersions;
-    const {data,error}=await client.rpc(firstSeat?"update_bar_order":"update_order",{
-      p_table_id:table,p_version:version,...(firstSeat?{p_seat_versions:draft.seatVersions}:{p_action:action}),
-      ...(action==="save"?{p_guests:draft.people,p_items:draft.items,p_expected_total:expectedTotal}:{})
+    const {data,error}=await client.rpc(action==="save"?"save_strength_order":"update_order",{
+      p_table_id:table,p_version:version,
+      ...(action==="save"?{p_guests:draft.people,p_items:draft.items,p_expected_total:expectedTotal,
+        p_strengths:draft.strengths??{},p_seat_versions:draft.seatVersions}:{p_action:action})
     });
     if(error||!data){
       void load();

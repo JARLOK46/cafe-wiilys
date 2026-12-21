@@ -66,6 +66,12 @@
 .dialog textarea{resize:vertical}
 .dialog input:read-only{background:#f5f5f5}
 .dialog small{font-size:13px;line-height:1.5}
+.dialog .strength{display:flex;justify-content:space-between;gap:12px;min-height:48px;cursor:pointer;font-size:14px}
+.dialog .strength input{appearance:none;cursor:pointer;width:44px;flex:none;min-height:0;height:26px;padding:3px;border:0;border-radius:16px;background:#999}
+.dialog .strength input:checked{background:#222}
+.dialog .strength input::before{display:block;content:"";width:20px;height:20px;border-radius:50%;background:white}
+.dialog .strength input:checked::before{transform:translateX(18px)}
+.dialog .strength input:focus-visible{outline:2px solid #222;outline-offset:3px}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:12px}
 .recipe{border-top:1px solid var(--line);padding-top:14px}
 .line{gap:4px;overflow-wrap:anywhere}

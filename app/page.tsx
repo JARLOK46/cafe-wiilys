@@ -10,7 +10,7 @@ import Alerts from "./Alerts";
 import {Banknote, Landmark, Wallet, CircleX} from "lucide-react";
 import {UserRound, Settings, LogOut, Package, Check, Clock3, Boxes} from "lucide-react";
 
-import {type Order,hasItems,useOrders,useCashSession,serviceFor,duration,occupiedTime} from "./orderService";
+import {type Order,type Strength,strengthOptions,hasItems,useOrders,useCashSession,serviceFor,duration,occupiedTime} from "./orderService";
 
 function ServiceStatus({order}:{order:Order}){
  const [now,setNow]=useState(Date.now);
@@ -29,7 +29,14 @@ function ServiceStatus({order}:{order:Order}){
 }
 const key = "willys-local-v1";
 const stools=[12,13,14];
-type Product = {id:string;name:string;category:string;description:string|null;price:number|null};
+type Product = {id:string;name:string;category:string;description:string|null;price:number|null;allow_strength?:boolean};
+const terms=Object.keys(strengthOptions) as Strength[];
+function termQuantity(order:Order|undefined,id:string,term:Strength|null,delivered=false){
+ const split=(delivered?order?.deliveredStrengths:order?.strengths)?.[id];
+ if(term)return split?.[term]??0;
+ const count=(delivered?order?.deliveredItems:order?.items)?.[id]??0;
+ return count-terms.reduce((sum,key)=>sum+(split?.[key]??0),0);
+}
 const money = (value:number) => "$" + value.toLocaleString("es-CO");
 
 const clean = (s:string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
@@ -164,12 +171,14 @@ function Workspace({client,profile,logout,endShift}:Access){
  const leaders=counts.filter(t=>t.value>0&&t.value===counts[0].value);
  const heat = metric ? Object.fromEntries(counts.map(t=>[t.id,t.value/Math.max(counts[0].value,1)])) : null;
  const catalog=menu.map(p=>({...p,price:order?.items[p.id]?order.unitPrices?.[p.id]??null:p.price}));
- const rows=Object.keys(draft.items).map(id=>catalog.find(p=>p.id===id)??{
-  id,name:"Producto fuera de carta",price:order?.unitPrices?.[id]??null
+ const rows:Product[]=Object.keys(draft.items).map(id=>catalog.find(p=>p.id===id)??{
+  id,name:"Producto fuera de carta",price:order?.unitPrices?.[id]??null,category:"",description:null
  });
  const unavailable=rows.some(p=>p.price==null);
  const estimate=rows.reduce((sum,p)=>sum+draft.items[p.id]*(p.price??0),0);
- const dirty=!!drafts[active]&&(!order||draft.people!==order.people||JSON.stringify(draft.items)!==JSON.stringify(order.items));
+ const dirty=!!drafts[active]&&(!order||draft.people!==order.people||
+   Object.keys(order.items).length!==rows.length||rows.some(p=>order.items[p.id]!==draft.items[p.id]||
+    terms.some(term=>termQuantity(order,p.id,term)!==termQuantity(draft,p.id,term))));
  const total=!dirty&&order?.total!=null?order.total:estimate;
  const canSave=catalogState==="ready"&&!unavailable&&hasItems(draft)&&
    (!bar||seats.every(id=>book.versions[id]!=null));
@@ -179,11 +188,21 @@ function Workspace({client,profile,logout,endShift}:Access){
   setCheckout(null);setPayment(null);setCancelVersion(null);setReason("");
   fail("");pointAt(id);select(ownerOf(id)??draftOwner(id)??id);find("");filter("");showReview(false);open("order");
  }
- function change(id:string,by:number){
+ function change(id:string,by:1|-1,term:Strength|null=null){
+  if(by<0&&termQuantity(draft,id,term)<=termQuantity(order,id,term,true))return;
+  if(by>0&&(draft.items[id]??0)>=99)return;
   const items={...draft.items};
   items[id]=(items[id]||0)+by;
   if(!items[id])delete items[id];
-  edit({...draft,items});
+  const strengths={...draft.strengths};
+  if(term){
+   const parts={...strengths[id]};
+   parts[term]=(parts[term]??0)+by;
+   if(!parts[term])delete parts[term];
+   if(Object.keys(parts).length)strengths[id]=parts;
+   else delete strengths[id];
+  }
+  edit({...draft,items,strengths});
  }
  function clearDraft(){
   setDrafts(prev=>{const next={...prev};delete next[active];return next});
@@ -348,11 +367,34 @@ function Workspace({client,profile,logout,endShift}:Access){
    <select aria-label="Categoría" value={category} onChange={e=>filter(e.target.value)}><option value="">Toda la carta</option>{categories.map(c=><option key={c}>{c}</option>)}</select></div>
   <div className="catalog" key={active+category+search}>
    {catalogState==="loading"&&<p>Cargando carta…</p>}
-   {catalog.filter(p=>(!category||p.category===category)&&clean(p.name+" "+(p.description??"")).includes(clean(search))).map(p=>
-    <button key={p.id} disabled={saving||conflict||!ready||catalogState!=="ready"||p.price==null||draft.items[p.id]>=99} onClick={()=>change(p.id,1)}><span>{p.name}<small>{p.price==null?"Por confirmar":money(p.price)}{p.description?" · "+p.description:""}</small></span>{!!draft.items[p.id]&&<b>×{draft.items[p.id]}</b>}<Plus/></button>)}
+   {catalog.filter(p=>(!category||p.category===category)&&clean(p.name+" "+(p.description??"")).includes(clean(search))).map(p=>{
+    const disabled=saving||conflict||!ready||catalogState!=="ready"||p.price==null||draft.items[p.id]>=99;
+    const info=<><span>{p.name}<small>{p.price==null?"Por confirmar":money(p.price)}{p.description?" · "+p.description:""}</small></span>{!!draft.items[p.id]&&<b>×{draft.items[p.id]}</b>}</>;
+    return p.allow_strength?<section key={p.id} className="choose-term" aria-label={p.name}>
+     <div className="row">{info}</div>
+     <small>Cada toque agrega una unidad</small>
+     <div className="term-buttons">{[null,...terms].map(term=>{
+       const label=term?strengthOptions[term]:"Sin especificar";
+       const count=termQuantity(draft,p.id,term);
+       return <button key={label} aria-label={"Agregar "+p.name+" · "+label} disabled={disabled} onClick={()=>change(p.id,1,term)}>
+         <Plus/>{label}{count>0&&<b>×{count}</b>}</button>
+     })}</div>
+    </section>:<button key={p.id} disabled={disabled} onClick={()=>change(p.id,1)}>{info}<Plus/></button>
+   })}
   </div></>:<div className="items">
    {!rows.length&&<p>Sin productos</p>}
-   {rows.map(p=><div className="row product" key={p.id}><div>{p.name}<small>{p.price==null?"Sin precio":money(p.price*draft.items[p.id])}</small></div><div className="step"><button disabled={saving||draft.items[p.id]<=(order?.deliveredItems?.[p.id]??0)} aria-label={"Quitar "+p.name} onClick={()=>change(p.id,-1)}><Minus/></button>{draft.items[p.id]}<button disabled={saving||p.price==null||catalogState!=="ready"||draft.items[p.id]>=99} aria-label={"Más "+p.name} onClick={()=>change(p.id,1)}><Plus/></button></div></div>)}
+   {rows.flatMap(p=>[null,...terms].map(term=>{
+    const count=termQuantity(draft,p.id,term);
+    if(!count)return null;
+    const label=term?strengthOptions[term]:p.allow_strength||draft.strengths?.[p.id]?"Sin especificar":"";
+    const name=p.name+(label?" · "+label:"");
+    const fixed=termQuantity(order,p.id,term,true);
+    return <div className="row product" key={p.id+":"+term}><div>{name}
+      <small>{p.price==null?"Sin precio":money(p.price*count)}{fixed>0?" · Entregados: "+fixed:""}</small></div>
+     <div className="step"><button disabled={saving||conflict||count<=fixed} aria-label={"Quitar "+name} onClick={()=>change(p.id,-1,term)}><Minus/></button>{count}
+     <button disabled={saving||conflict||p.price==null||catalogState!=="ready"||draft.items[p.id]>=99||!!term&&!p.allow_strength} aria-label={"Más "+name} onClick={()=>change(p.id,1,term)}><Plus/></button></div>
+    </div>
+   }))}
   </div>}
   <footer>
    {catalogState==="failed"&&<button onClick={refreshCatalog}><RefreshCw/>Reintentar cargar carta</button>}

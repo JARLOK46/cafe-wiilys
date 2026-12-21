@@ -19,7 +19,7 @@ async function readCatalog(path: string) {
 export async function GET() {
   try {
     const [menu, tables] = await Promise.all([
-      readCatalog("products?select=id,category,name,price,description&order=display_order.asc"),
+      readCatalog("products?select=id,category,name,price,description,allow_strength&order=display_order.asc"),
       readCatalog("dining_tables?select=id,zone,seats&order=id.asc"),
     ]);
     return Response.json({ menu, tables },{headers:{"Cache-Control":"no-store"}});

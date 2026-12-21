@@ -71,6 +71,7 @@ export function ProductEditor({client,close,saved,product,categories}:Actions&{p
   const [category,setCategory]=useState(product?.category??"");
   const [price,setPrice]=useState(product?.price?.toString()??"");
   const [description,setDescription]=useState("");
+  const [allowStrength,setAllowStrength]=useState(false);
   const [all,setAll]=useState<Ingredient[]>([]);
   const [lines,setLines]=useState<Record<string,string>>({});
   const [original,setOriginal]=useState<Record<string,string>>({});
@@ -82,14 +83,16 @@ export function ProductEditor({client,close,saved,product,categories}:Actions&{p
       const list=await ingredients(client,ctrl.signal);
       if(product){
         const [detail,recipe]=await Promise.all([
-          client.from("products").select("description").eq("id",product.id).abortSignal(ctrl.signal).single(),
+          client.from("products").select("description,allow_strength").eq("id",product.id).abortSignal(ctrl.signal).single(),
           client.from("recipes").select("ingredient_id,quantity",{count:"exact"}).eq("product_id",product.id).abortSignal(ctrl.signal)
         ]);
         if(detail.error||recipe.error||recipe.count!==recipe.data?.length)throw Error();
         if(ctrl.signal.aborted)return;
         const initial=Object.fromEntries((recipe.data as RecipeRow[]).map(row=>[row.ingredient_id,String(row.quantity)]));
         if(Object.keys(initial).some(id=>!list.some(i=>i.id===id)))throw Error();
-        setDescription(detail.data.description);
+        if(typeof detail.data.allow_strength!=="boolean")throw Error();
+        setAllowStrength(detail.data.allow_strength);
+        setDescription(detail.data.description??"");
         setOriginal(initial);setLines(initial);
       }
       if(!ctrl.signal.aborted){setAll(list);setLoading(false)}
@@ -103,7 +106,8 @@ export function ProductEditor({client,close,saved,product,categories}:Actions&{p
     const changed=JSON.stringify(original)!==JSON.stringify(lines);
     const recipe=Object.fromEntries(Object.entries(lines).map(([id,n])=>[id,Number(n)]));
     if(product&&changed&&!window.confirm(Object.keys(lines).length?"¿Guardar los cambios en la receta?":"¿Dejar este producto sin receta?"))return;
-    const {error}=await client.rpc("save_product",{p_id:product?.id??null,p_name:name.trim(),p_category:category.trim(),
+    const {error}=await client.rpc("save_strength_product",{p_id:product?.id??null,p_name:name.trim(),p_category:category.trim(),
+      p_allow_strength:allowStrength,
       p_price:price===""?null:Number(price),p_description:description.trim(),p_recipe:product&&!changed?null:recipe});
     if(error)return message(error);
     saved(product?"Producto actualizado.":"Producto creado.");
@@ -119,6 +123,11 @@ export function ProductEditor({client,close,saved,product,categories}:Actions&{p
         <label>Precio (COP)<input type="number" inputMode="numeric" min="1" step="1" max="999999999" placeholder="Por definir" value={price} onChange={e=>setPrice(e.target.value)}/></label>
       </div>
       <label>Descripción opcional<textarea maxLength={1000} rows={2} value={description} onChange={e=>setDescription(e.target.value)}/></label>
+      <label className={s.strength}>
+        <span>Permitir elegir término<small>Opcional al pedir: Claro, Medio u Oscuro.</small></span>
+        <input type="checkbox" role="switch" aria-label="Permitir elegir término" checked={allowStrength}
+          onChange={e=>setAllowStrength(e.target.checked)}/>
+      </label>
       <div className={s.recipe}><strong>Receta por unidad</strong>
         <small>{chosen.length?"Cantidad que requiere una unidad del producto.":"Sin receta. Este producto no descontará existencias."}</small>
       </div>

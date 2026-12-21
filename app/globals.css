@@ -151,3 +151,17 @@ main[inert] .notices{visibility:hidden}
  header h1{font-size:17px;padding-right:8px}
 }
 @media(max-width:375px){header h1{display:none}}
+
+.catalog .choose-term{padding:11px 4px;font-weight:500}
+.catalog .choose-term+.choose-term,.catalog .choose-term+button,.catalog button+.choose-term{border-top:1px solid var(--line)}
+.choose-term>small{font-size:12px;margin:7px 0 5px}
+.term-buttons{display:flex;gap:5px;flex-wrap:wrap}
+.catalog .term-buttons button{flex:auto;justify-content:center;background:var(--base);border-radius:9px;gap:4px;font-size:13px;padding:6px;border:1px solid var(--line)}
+.catalog .term-buttons button:active{background:#ddd}
+.catalog .term-buttons .lucide{width:14px;height:14px}
+.catalog .term-buttons b{margin:0}
+@media(max-width:500px){
+ .term-buttons{display:grid;grid-template-columns:1fr 1fr}
+ .catalog .term-buttons button{padding:4px;font-size:12px}
+ .catalog .term-buttons button:first-child{order:1}
+}
