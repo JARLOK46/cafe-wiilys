@@ -59,6 +59,7 @@ small{display:block;font-weight:400;margin-top:4px}
 .catalog b{margin-left:auto}
 .items{padding-top:12px}
 footer{border-top:1px solid var(--line);padding-top:12px}
+.order footer [role=alert]{padding:9px 11px;border-radius:8px;background:#efefef;color:#222;margin:6px 0;overflow-wrap:anywhere}
 .total b{font-size:20px}
 .primary,.close{width:100%;margin-top:10px;font-weight:700}
 @media(max-width:550px){

@@ -7,6 +7,7 @@ export type Order = {
   deliveredItems?:Record<string,number>;
   version?:number;
   total?:number;
+  unitPrices?:Record<string,number>;
   employeeName?:string;
   orderedAt?:number;
   openedAt?:number;
@@ -31,7 +32,7 @@ export function serviceFor(order:Order){
 type Row = {
   table_id:number; version:number; guests:number; items:Record<string,number>;
   delivered_items:Record<string,number>; opened_at:string|null; ordered_at:string|null;
-  ordered_by:string|null; delivered_at:string|null; total:number;
+  ordered_by:string|null; delivered_at:string|null; total:number; unit_prices:Record<string,number>;
 };
 type Book = {orders:Record<number,Order>; versions:Record<number,number>};
 type Visit = {table_id:number; guests:number;opened_at:string;closed_at:string};
@@ -67,13 +68,13 @@ function merge(book:Book,rows:Row[]){
     if(!r.opened_at){delete orders[id];continue}
     const time=r.ordered_at?Date.parse(r.ordered_at):undefined;
     orders[id]={people:r.guests,items:r.items,deliveredItems:r.delivered_items,openedAt:Date.parse(r.opened_at),
-      version:r.version,total:r.total,employeeName:r.ordered_by??undefined,orderedAt:time,
+      version:r.version,total:r.total,unitPrices:r.unit_prices,employeeName:r.ordered_by??undefined,orderedAt:time,
       waitingSince:time,deliveredAt:r.delivered_at?Date.parse(r.delivered_at):undefined};
   }
   return {orders,versions};
 }
 
-export function useOrders(client:SupabaseClient){
+export function useOrders(client:SupabaseClient,refreshCatalog:()=>void){
   const [book,update]=useState<Book>({orders:{},versions:{}});
   const [visits,setVisits]=useState<Visit[]>([]);
   const [ready,setReady]=useState(false);
@@ -102,10 +103,11 @@ export function useOrders(client:SupabaseClient){
   },[client]);
   useEffect(()=>{
     let disposed=false;
-    const refresh=()=>{void load();void loadHeat()};
+    const refresh=()=>{void load();void loadHeat();refreshCatalog()};
     const channel=client.channel("cafe-shared-orders")
       .on("postgres_changes",{event:"*",schema:"public",table:"table_orders"},()=>void load())
       .on("postgres_changes",{event:"*",schema:"public",table:"visits"},()=>void loadHeat())
+      .on("postgres_changes",{event:"*",schema:"public",table:"products"},refreshCatalog)
       .subscribe(state=>{
         if(disposed)return;
         status(state==="SUBSCRIBED");
@@ -119,18 +121,22 @@ export function useOrders(client:SupabaseClient){
       window.removeEventListener("online",refresh);window.removeEventListener("focus",refresh);
       void client.removeChannel(channel);
     };
-  },[client,load,loadHeat]);
+  },[client,load,loadHeat,refreshCatalog]);
   useEffect(()=>{
-    const timer=setInterval(()=>{if(!document.hidden){void load();void loadHeat()}},online?45000:7000);
+    const timer=setInterval(()=>{if(!document.hidden){void load();void loadHeat();refreshCatalog()}},online?45000:7000);
     return ()=>clearInterval(timer);
-  },[online,load,loadHeat]);
-  async function commit(table:number,version:number,action:"close"|"deliver"|"save"|"cancel",draft:Order){
+  },[online,load,loadHeat,refreshCatalog]);
+  async function commit(table:number,version:number,action:"close"|"deliver"|"save"|"cancel",draft:Order,expectedTotal:number){
     const {data,error}=await client.rpc("update_order",{
       p_table_id:table,p_version:version,p_action:action,
-      ...(action==="save"?{p_guests:draft.people,p_items:draft.items}:{})
+      ...(action==="save"?{p_guests:draft.people,p_items:draft.items,p_expected_total:expectedTotal}:{})
     });
     if(error||!data){
-      await load();
+      void load();
+      if(error?.code==="P0001"){
+        refreshCatalog();
+        throw Error(error.message);
+      }
       throw Error(error?.code==="40001"?"La mesa cambió en otro dispositivo.":"No se pudo guardar. Verifica la conexión y el turno.");
     }
     const row:Row=Array.isArray(data)?data[0]:data;

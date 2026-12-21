@@ -2,14 +2,15 @@
 
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ArrowLeft, Pencil, RefreshCw, Search } from "lucide-react";
+import { ArrowLeft, Pencil, Plus, RefreshCw, Search } from "lucide-react";
+import { Inventory, ProductEditor } from "./Inventory";
 import s from "./products.module.css";
 
 type Product = {
   id:string; name:string; category:string; price:number|null; unit_cost:number|null;
   active_units:number; closed_units:number; revenue:number|null;
 };
-type Props = {client:SupabaseClient; onClose:()=>void};
+type Props = {client:SupabaseClient; onClose:()=>void; initialTab?:"inventory"|"products"; onCatalogChange?:()=>void};
 const units = (p:Product)=>p.active_units+p.closed_units;
 const money = (n:number|null)=>n===null?"Sin dato":"$"+n.toLocaleString("es-CO");
 const plain = (q:string)=>q.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
@@ -29,7 +30,10 @@ function Leader({title,rows,value,empty,count=false}:{
   </div>;
 }
 
-export default function Products({client,onClose}:Props) {
+export default function Products({client,onClose,initialTab="products",onCatalogChange}:Props) {
+  const [tab,setTab]=useState(initialTab);
+  const [editor,setEditor]=useState<Product|"new"|null>(null);
+  const [notice,setNotice]=useState("");
   const [rows,setRows]=useState<Product[]>([]);
   const [period,setPeriod]=useState("all");
   const [query,setQuery]=useState("");
@@ -43,6 +47,12 @@ export default function Products({client,onClose}:Props) {
   const [saveError,setSaveError]=useState("");
 
   useEffect(()=>{
+    if(!notice)return;
+    const timer=setTimeout(()=>setNotice(""),4500);
+    return ()=>clearTimeout(timer);
+  },[notice]);
+  useEffect(()=>{
+    if(tab!=="products")return;
     const ctrl=new AbortController();
     async function load(){
       setLoading(true);
@@ -55,7 +65,7 @@ export default function Products({client,onClose}:Props) {
     }
     void load();
     return ()=>ctrl.abort();
-  },[client,period,revision]);
+  },[client,period,revision,tab]);
 
   async function save(id:string){
     if(saving)return;
@@ -72,11 +82,22 @@ export default function Products({client,onClose}:Props) {
     .sort((a,b)=>units(b)-units(a)||a.name.localeCompare(b.name,"es"));
   const missing=filtered.filter(p=>p.unit_cost===null).length;
   const categories=Array.from(new Set(rows.map(p=>p.category)));
-  return <section className={s.panel} aria-label="Productos">
+  const title=tab==="products"?"Productos":"Inventario";
+  return <section className={s.panel} aria-label={title}>
     <div className={s.body}>
       <div className={s.bar}>
-        <button aria-label="Volver" onClick={onClose}><ArrowLeft/></button><h1>Productos</h1>
-        <button aria-label="Actualizar productos" disabled={loading||saving} onClick={()=>refresh(n=>n+1)}><RefreshCw/></button>
+        <button aria-label="Volver" onClick={onClose} disabled={saving}><ArrowLeft/></button><h1>{title}</h1>
+        <button aria-label={"Actualizar "+title.toLowerCase()} disabled={(tab==="products"&&loading)||saving} onClick={()=>refresh(n=>n+1)}><RefreshCw/></button>
+      </div>
+      <div className={s.switcher}>
+        <button disabled={saving} aria-pressed={tab==="products"} onClick={()=>{setNotice("");setTab("products")}}>Productos</button>
+        <button disabled={saving} aria-pressed={tab==="inventory"} onClick={()=>{setNotice("");setTab("inventory")}}>Inventario</button>
+      </div>
+      {notice&&<div className={s.notice} role="status">{notice}</div>}
+      {tab==="inventory"?<Inventory client={client} revision={revision} saved={setNotice}/>:<>
+      <div className={s.heading}>
+        <strong>{filtered.length} {filtered.length===1?"producto":"productos"}</strong>
+        <button className={s.action} disabled={saving||loading||!!error} onClick={()=>setEditor("new")}><Plus/>Producto</button>
       </div>
       <div className={s.filters}>
         <label><Search/><input type="search" placeholder="Buscar producto" aria-label="Buscar producto"
@@ -101,7 +122,9 @@ export default function Products({client,onClose}:Props) {
           Solo se factura al cerrar. Precios y costos actuales en COP.{missing>0 && " Sin costo registrado: "+missing+"."}</div>
         <div className={s.list}>
           {filtered.map(p=><div className={s.item} key={p.id}>
-            <div className={s.name}><strong>{p.name}</strong><small>{p.category}</small></div>
+            <div className={s.name}><button disabled={saving} aria-label={"Editar producto "+p.name} onClick={()=>setEditor(p)}>
+              <span><strong>{p.name}</strong><small>{p.category}</small></span><Pencil/>
+            </button></div>
             <div><small>Pedidas</small><strong>{units(p)}</strong></div>
             <div><small>Cerradas</small>{p.closed_units}</div>
             <div><small>Facturado</small>{money(p.revenue)}</div>
@@ -123,6 +146,11 @@ export default function Products({client,onClose}:Props) {
             </form>}
           </div>)}
         </div>
+      </>}
+      {editor&&<ProductEditor client={client} product={editor==="new"?undefined:editor} categories={categories}
+        close={()=>setEditor(null)} saved={text=>{
+          setEditor(null);setNotice(text);setCategory("");setQuery("");refresh(n=>n+1);onCatalogChange?.();
+        }}/>}
       </>}
     </div>
   </section>;

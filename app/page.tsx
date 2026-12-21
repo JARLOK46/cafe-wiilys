@@ -1,12 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Armchair, ChartNoAxesColumn, ChevronRight, CircleCheck, Coffee, Grid2X2, MapPin, Minus, Plus, ReceiptText, Search, Users, X, Menu, ShoppingBag, RefreshCw } from "lucide-react";
 import FloorPlan, { tables as layout } from "./FloorPlan";
-import cached from "../menu.json";
 import Auth, {type Access} from "./Auth";
 import Staff from "./Staff";
 import Products from "./Products";
-import {UserRound, Settings, LogOut, Package, Check, Clock3} from "lucide-react";
+import {UserRound, Settings, LogOut, Package, Check, Clock3, Boxes} from "lucide-react";
 
 import {type Order,hasItems,useOrders,serviceFor,duration,occupiedTime} from "./orderService";
 
@@ -26,33 +25,38 @@ function ServiceStatus({order}:{order:Order}){
  </div>
 }
 const key = "willys-local-v1";
-type Product = Omit<typeof cached[number], 'price'> & {price:number|null};
+type Product = {id:string;name:string;category:string;description:string|null;price:number|null};
 const money = (value:number) => "$" + value.toLocaleString("es-CO");
 
 const clean = (s:string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-const pending = (p:Product) => p.price == null || ["cervezas-club-colombia-dorada","cervezas-aguila-light","cervezas-poker"].includes(p.id);
 
 export default function Page(){
  return <Auth>{access=><Workspace key={access.profile.id} {...access}/>}</Auth>
 }
 function Workspace({client,profile,logout,endShift}:Access){
- const [staff,setStaff]=useState<"admin"|"profile"|"products"|null>(null);
- const [menu,setMenu]=useState<Product[]>(cached);
+ const [staff,setStaff]=useState<"admin"|"profile"|"products"|"inventory"|null>(null);
+ const [menu,setMenu]=useState<Product[]>([]);
+ const [catalogState,setCatalogState]=useState<"loading"|"ready"|"failed">("loading");
+ const request=useRef<AbortController|null>(null);
  const [tables,setTables]=useState(layout);
  const categories = Array.from(new Set(menu.map(p=>p.category)));
- useEffect(()=>{
+ const refreshCatalog=useCallback(()=>{
+  request.current?.abort();
   const controller=new AbortController();
-  fetch("/api/catalog",{signal:controller.signal}).then(async response=>{
-   if(!response.ok)return;
+  request.current=controller;
+  fetch("/api/catalog",{signal:controller.signal,cache:"no-store"}).then(async response=>{
+   if(!response.ok)throw Error();
    const data:{menu:Product[],tables:typeof layout}=await response.json();
+   if(controller.signal.aborted)return;
    if(data.menu?.length && data.tables?.length===layout.length && layout.every(t=>data.tables.some(x=>x.id===t.id))){
     setMenu(data.menu);
     setTables(data.tables);
-   }
-  }).catch(()=>{ /* Continuar con la copia local sin conexión. */ });
-  return ()=>controller.abort();
+    setCatalogState("ready");
+   }else throw Error();
+  }).catch(()=>{if(!controller.signal.aborted)setCatalogState("failed")});
  },[]);
- const {book,visits,ready,online,heatError,load,commit}=useOrders(client);
+ useEffect(()=>()=>request.current?.abort(),[]);
+ const {book,visits,ready,online,heatError,load,commit}=useOrders(client,refreshCatalog);
  const [legacy,setLegacy]=useState<Record<number,Order>>({});
  const [saving,setSaving]=useState(false);
  const [error,fail] = useState("");
@@ -102,7 +106,7 @@ function Workspace({client,profile,logout,endShift}:Access){
  const [category,filter] = useState("");
  const draft=drafts[active]??book.orders[active]??{people:1,items:{},version:book.versions[active]};
  const conflict=!!drafts[active]&&draft.version!==book.versions[active];
- function edit(next:Order){if(saving||!ready||conflict)return;setDrafts(prev=>({...prev,[active]:next}))}
+ function edit(next:Order){if(saving||!ready||conflict)return;fail("");setDrafts(prev=>({...prev,[active]:next}))}
  useEffect(()=>{
   try {
    const saved=localStorage.getItem(key);
@@ -121,10 +125,15 @@ function Workspace({client,profile,logout,endShift}:Access){
  const heatLabels=Object.fromEntries(counts.map(t=>[t.id,metric==="time"?duration(t.value):String(t.value)]));
  const leaders=counts.filter(t=>t.value>0&&t.value===counts[0].value);
  const heat = metric ? Object.fromEntries(counts.map(t=>[t.id,t.value/Math.max(counts[0].value,1)])) : null;
- const rows = menu.filter(p=>draft.items[p.id]>0 && !pending(p));
- const estimate = rows.reduce((sum,p)=>sum+draft.items[p.id]*p.price!,0);
+ const catalog=menu.map(p=>({...p,price:order?.items[p.id]?order.unitPrices?.[p.id]??null:p.price}));
+ const rows=Object.keys(draft.items).map(id=>catalog.find(p=>p.id===id)??{
+  id,name:"Producto fuera de carta",price:order?.unitPrices?.[id]??null
+ });
+ const unavailable=rows.some(p=>p.price==null);
+ const estimate=rows.reduce((sum,p)=>sum+draft.items[p.id]*(p.price??0),0);
  const dirty=!!drafts[active]&&(!order||draft.people!==order.people||JSON.stringify(draft.items)!==JSON.stringify(order.items));
  const total=!dirty&&order?.total!=null?order.total:estimate;
+ const canSave=catalogState==="ready"&&!unavailable&&hasItems(draft);
  function choose(id:number){
   trigger.current=document.activeElement;
   if(saving)return;
@@ -143,13 +152,13 @@ function Workspace({client,profile,logout,endShift}:Access){
  const canCancel=!!order&&!hasItems(draft)&&!order.deliveredAt&&!Object.values(order.deliveredItems??{}).some(n=>n>0);
  async function save(action:"save"|"deliver"|"close"|"cancel"){
   if(!ready||saving||conflict)return;
-  if(action==="save"&&!hasItems(draft))return;
+  if(action==="save"&&!canSave)return;
   if(action==="cancel"&&(!canCancel||!confirm("¿Cancelar el pedido y liberar la mesa sin registrar una venta ni una visita?")))return;
   if(action==="deliver"&&(dirty||!hasItems(order)||order?.deliveredAt))return;
   if(action==="close"&&(dirty||!order?.deliveredAt||!confirm("¿Cerrar la cuenta de esta mesa por "+money(total)+" y liberar la mesa?")))return;
   setSaving(true);fail("");
   try{
-   await commit(active,book.versions[active],action,draft);
+   await commit(active,book.versions[active],action,draft,total);
    clearDraft();open(null);
   }catch(e){fail(e instanceof Error?e.message:"No se pudo guardar.")}
   finally{setSaving(false)}
@@ -187,6 +196,7 @@ function Workspace({client,profile,logout,endShift}:Access){
    <button onClick={()=>{open(null);setStaff("profile")}}><UserRound/>Mi perfil</button>
    {profile.role==="admin"&&<button onClick={()=>{open(null);setStaff("admin")}}><Settings/>Administración</button>}
    {profile.role==="admin"&&<button onClick={()=>{open(null);setStaff("products")}}><Package/>Productos</button>}
+   {profile.role==="admin"&&<button onClick={()=>{open(null);setStaff("inventory")}}><Boxes/>Inventario</button>}
    <button onClick={()=>{if(confirm("¿Cerrar sesión? Esto no termina tu turno. Para marcar la salida, ve a Mi perfil."))logout()}}><LogOut/>Cerrar sesión</button>
   </nav>
   {!!legacyCount&&<section className="legacy">
@@ -215,25 +225,28 @@ function Workspace({client,profile,logout,endShift}:Access){
   {!review?<><div className="filters"><label><Search/><input placeholder="Buscar producto" aria-label="Buscar producto" type="search" value={search} onChange={e=>find(e.target.value)}/></label>
    <select aria-label="Categoría" value={category} onChange={e=>filter(e.target.value)}><option value="">Toda la carta</option>{categories.map(c=><option key={c}>{c}</option>)}</select></div>
   <div className="catalog" key={active+category+search}>
-   {menu.filter(p=>(!category||p.category===category)&&clean(p.name+" "+p.description).includes(clean(search))).map(p=>
-    <button key={p.id} disabled={saving||conflict||!ready||pending(p)||draft.items[p.id]>=99} onClick={()=>change(p.id,1)}><span>{p.name}<small>{pending(p)?"Por confirmar":money(p.price!)}{p.description?" · "+p.description:""}</small></span>{!!draft.items[p.id]&&<b>×{draft.items[p.id]}</b>}<Plus/></button>)}
+   {catalogState==="loading"&&<p>Cargando carta…</p>}
+   {catalog.filter(p=>(!category||p.category===category)&&clean(p.name+" "+(p.description??"")).includes(clean(search))).map(p=>
+    <button key={p.id} disabled={saving||conflict||!ready||catalogState!=="ready"||p.price==null||draft.items[p.id]>=99} onClick={()=>change(p.id,1)}><span>{p.name}<small>{p.price==null?"Por confirmar":money(p.price)}{p.description?" · "+p.description:""}</small></span>{!!draft.items[p.id]&&<b>×{draft.items[p.id]}</b>}<Plus/></button>)}
   </div></>:<div className="items">
    {!rows.length&&<p>Sin productos</p>}
-   {rows.map(p=><div className="row product" key={p.id}><div>{p.name}<small>{money(p.price!*draft.items[p.id])}</small></div><div className="step"><button disabled={saving||draft.items[p.id]<=(order?.deliveredItems?.[p.id]??0)} aria-label={"Quitar "+p.name} onClick={()=>change(p.id,-1)}><Minus/></button>{draft.items[p.id]}<button disabled={saving||draft.items[p.id]>=99} aria-label={"Más "+p.name} onClick={()=>change(p.id,1)}><Plus/></button></div></div>)}
+   {rows.map(p=><div className="row product" key={p.id}><div>{p.name}<small>{p.price==null?"Sin precio":money(p.price*draft.items[p.id])}</small></div><div className="step"><button disabled={saving||draft.items[p.id]<=(order?.deliveredItems?.[p.id]??0)} aria-label={"Quitar "+p.name} onClick={()=>change(p.id,-1)}><Minus/></button>{draft.items[p.id]}<button disabled={saving||p.price==null||catalogState!=="ready"||draft.items[p.id]>=99} aria-label={"Más "+p.name} onClick={()=>change(p.id,1)}><Plus/></button></div></div>)}
   </div>}
   <footer>
-   <div className="row total" aria-live="polite">Subtotal<b>{money(total)}</b></div>
+   {catalogState==="failed"&&<button onClick={refreshCatalog}><RefreshCw/>Reintentar cargar carta</button>}
+   {unavailable&&dirty&&<p role="alert">Retira del pedido los productos sin precio.</p>}
+   <div className="row total" aria-live="polite">Subtotal<b>{dirty&&unavailable?"—":money(total)}</b></div>
    {conflict?<><p role="alert">La mesa cambió en otro dispositivo. Tu borrador no se guardó.</p>
    <button className="primary" onClick={()=>{if(confirm("¿Descartar este borrador y recargar la mesa?")){clearDraft();void load()}}}>Recargar mesa</button></>:canCancel?<><button className="primary" disabled={!ready||saving} onClick={()=>save("cancel")}>Liberar mesa</button>
     {dirty&&<button className="close" disabled={saving} onClick={clearDraft}>Deshacer cambios</button>}</>:order&&!dirty&&hasItems(order)&&!order.deliveredAt?
     <button className="primary" disabled={!ready||saving} onClick={()=>save("deliver")}><CircleCheck/>Marcar como entregado</button>:
-    (!order||dirty)&&<button className="primary" disabled={!ready||saving||!hasItems(draft)} onClick={()=>save("save")}>{hasItems(order)?"Guardar cambios":"Guardar pedido"}{order?<CircleCheck/>:<ChevronRight/>}</button>}
+    (!order||dirty)&&<button className="primary" disabled={!ready||saving||!canSave} onClick={()=>save("save")}>{hasItems(order)?"Guardar cambios":"Guardar pedido"}{order?<CircleCheck/>:<ChevronRight/>}</button>}
    {!dirty&&!conflict&&order?.deliveredAt&&<button disabled={!ready||saving} className="close" onClick={()=>save("close")}><ReceiptText/>Cerrar cuenta</button>}
    {!ready&&<button onClick={()=>load()}>Reintentar conexión</button>}
    {error&&!conflict&&<p role="alert">{error}</p>}
   </footer>
  </aside>
- {staff==="products"&&profile.role==="admin"&&<Products client={client} onClose={()=>setStaff(null)}/>}
- {staff&&staff!=="products"&&<Staff client={client} profile={profile} admin={staff==="admin"&&profile.role==="admin"} onClose={()=>setStaff(null)} onShiftEnded={()=>{setStaff(null);endShift()}}/>}
+ {(staff==="products"||staff==="inventory")&&profile.role==="admin"&&<Products client={client} initialTab={staff} onCatalogChange={refreshCatalog} onClose={()=>setStaff(null)}/>}
+ {(staff==="profile"||staff==="admin")&&<Staff client={client} profile={profile} admin={staff==="admin"&&profile.role==="admin"} onClose={()=>setStaff(null)} onShiftEnded={()=>{setStaff(null);endShift()}}/>}
  </>;
 }

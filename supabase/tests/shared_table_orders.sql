@@ -15,7 +15,7 @@ begin
   insert into auth.users(id,email,raw_user_meta_data) values
     (a,a||'@example.invalid','{"full_name":"Test"}'),(b,b||'@example.invalid','{}');
   update public.profiles set role='admin' where id=b;
-  assert not has_function_privilege('anon','public.update_order(int,bigint,text,int,jsonb)','EXECUTE');
+  assert not has_function_privilege('anon','public.update_order(int,bigint,text,int,jsonb,bigint)','EXECUTE');
   assert not has_table_privilege('authenticated','public.table_orders','UPDATE');
   assert not has_table_privilege('anon','public.visits','SELECT');
   perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
